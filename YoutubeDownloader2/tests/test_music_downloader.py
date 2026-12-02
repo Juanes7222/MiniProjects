@@ -468,6 +468,60 @@ class TestDownload:
         assert "No valid result" in result.reason
         assert any(c[0] == "on_search_failed" for c in spy.calls)
 
+    @pytest.mark.parametrize("provider_error", [None, "local server timed out"])
+    def test_decider_abstention_or_error_leaves_the_song_pending(
+        self, config, spy, output_dir, provider_error
+    ):
+        candidate = _fake_search_result(score=180)
+        vetoed = dict(candidate, _heuristic_score=180, _decision_eligible=False)
+        classifier = MagicMock()
+        classifier.select.return_value = (None, [(vetoed, 0, {})])
+        if provider_error:
+            classifier.select.side_effect = JevEvaluationError(provider_error)
+        downloader = MusicDownloader(
+            config=config, events=spy, delay=(0, 0), workers=1, use_decider=True,
+            decider_classifier=classifier,
+        )
+        with (
+            patch("ytdl_core.core.search_all_sources", return_value=[candidate]),
+            patch("ytdl_core.core.execute_download") as download,
+        ):
+            result = downloader.download("Artist", "Song", output_dir)
+
+        download.assert_not_called()
+        assert result.status == "failed"
+        assert result.selection_method == "decider"
+        assert result.decision_needs_review is (provider_error is None)
+        assert (provider_error or "review required") in result.reason
+        assert result.url is None
+        assert not any(call[0] == "on_search_failed" for call in spy.calls)
+
+    def test_decider_abstention_still_allows_explicit_candidate_selection(
+        self, config, spy, output_dir
+    ):
+        candidate = _fake_search_result(score=180)
+        classifier = MagicMock()
+        classifier.select.return_value = (None, [(candidate, 0, {})])
+        spy.selector_fn = MagicMock(return_value=candidate)
+        downloader = MusicDownloader(
+            config=config, events=spy, delay=(0, 0), workers=1, use_decider=True,
+            decider_classifier=classifier, skip_fingerprint=True, no_silence_check=True,
+        )
+        target = output_dir / "chosen.mp3"
+        target.write_bytes(b"audio")
+        with (
+            patch("ytdl_core.core.search_all_sources", return_value=[candidate]),
+            patch("ytdl_core.core.execute_download", return_value=(target, "")) as download,
+            patch("ytdl_core.core.check_duration", return_value=(True, 200, None)),
+            patch("ytdl_core.core.embed_and_verify", return_value=True),
+        ):
+            result = downloader.download("Artist", "Song", output_dir)
+
+        spy.selector_fn.assert_called_once()
+        download.assert_called_once()
+        assert result.status == "downloaded"
+        assert result.reason is None
+
     def test_jev_below_threshold_uses_heuristic_fallback(self, config, spy, output_dir):
         candidate = _fake_search_result()
         ranked = [(candidate, 74, {"decision_probability": 74})]
@@ -1637,6 +1691,23 @@ class TestFingerprintGate:
         called, _ = self._check(dl, {"_heuristic_score": 165, "_composite_score": 95})
 
         assert called is True
+
+    def test_positive_fingerprint_does_not_trigger_an_alternate(self, config, spy, output_dir):
+        dl = self._dl(config, spy, require_fingerprint=True)
+        candidate = _fake_search_result()
+        verdict = (True, 0.96, "Song", "verified")
+        with (
+            patch.object(dl._fingerprint_cache, "get", return_value=None),
+            patch.object(dl._fingerprint_cache, "coalesce", return_value=False),
+            patch.object(dl, "_fingerprint_one", return_value=verdict),
+            patch.object(dl, "_try_next_fp") as alternate,
+        ):
+            actual = dl._fingerprint_check(
+                "Artist", "Song", candidate["url"], output_dir, candidate,
+                [(candidate, 80, {})], DownloadResult("Artist", "Song"),
+            )
+        assert actual == verdict
+        alternate.assert_not_called()
 
 
 class TestVerifyLibrary:

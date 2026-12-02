@@ -1188,7 +1188,7 @@ class MusicDownloader:
 
         if result.url:
             job.url = result.url
-            job.dur_s = result.duration_seconds or job.dur_s
+            job.dur_s = result.duration_seconds
 
         # The fingerprint stage can promote a different candidate, and the
         # download stage can replace it again; both make the originally selected
@@ -1228,6 +1228,7 @@ class MusicDownloader:
             # The winning candidate became unplayable; carry the replacement
             # candidate's identity and score into the report.
             job.best = self._adopt_candidate(result, used)
+            result.decision_needs_review = self._needs_review(result)
             job.url = result.url or job.url
             job.dur_s = result.duration_seconds
 
@@ -1298,37 +1299,48 @@ class MusicDownloader:
         whole budget and then reports failure, even when candidate #2 was
         perfectly playable.
 
-        Returns ``(file, error, used_candidate)`` where ``used_candidate`` is
-        ``best`` on success and the replacement entry when we fell through, or
-        None when every candidate failed.
+        Returns ``(file, error, used_candidate)``. The third value is set only
+        when a replacement candidate was downloaded.
         """
         tried: set[str] = set()
-        candidates = [best] + [entry for entry, _, _ in (ranked or [])[1:]]
+        candidates = [best] + [entry for entry, _, _ in (ranked or [])]
         last_error = ""
+        unverified_alternate = False
 
         for index, entry in enumerate(candidates):
+            if stop_event.is_set():
+                break
             if entry is None:
                 continue
-            entry_url = entry.get("webpage_url") or entry.get("url") or url
+            entry_url = entry.get("webpage_url") or entry.get("url") or (url if index == 0 else "")
             if not entry_url or entry_url in tried:
                 continue
-            if index > 0:
-                entry_score = entry.get("_composite_score", 0)
-                if entry_score < self.score_threshold:
-                    break
+            if index > 0 and not self._accepts_alternate(entry):
+                continue
             tried.add(entry_url)
 
+            fingerprint = None
             if index > 0:
+                attempt = DownloadResult(
+                    artist=artist,
+                    song=song,
+                    heuristic_score=int(
+                        entry.get("_heuristic_score", entry.get("_composite_score", 0))
+                    ),
+                    duration_seconds=int(entry.get("duration") or 0),
+                )
+                fingerprint = self._fingerprint_check(
+                    artist, song, entry_url, output_dir, entry, [], attempt
+                )
+                if self.require_fingerprint and not fingerprint[0]:
+                    unverified_alternate = True
+                    continue
+                if stop_event.is_set():
+                    break
                 self.events.on_warn(
                     f"{artist} -- {song}: primary source unusable, trying "
                     f"{entry.get('title') or entry_url} (score {entry.get('_composite_score', 0)})"
                 )
-                # The replacement needs its own verification pass, not the
-                # fingerprint verdict we collected for a different file.
-                result.fingerprint_verified = False
-                result.fingerprint_confidence = 0.0
-                result.fingerprint_matched_title = None
-                result.fingerprint_label = "not verified (alternate candidate)"
 
             self.events.on_download_start(artist, song, entry_url)
             dl_file, err = execute_download(
@@ -1348,12 +1360,30 @@ class MusicDownloader:
                 self.proxy,
             )
             if dl_file is not None:
+                if fingerprint is not None:
+                    (
+                        result.fingerprint_verified,
+                        result.fingerprint_confidence,
+                        result.fingerprint_matched_title,
+                        label,
+                    ) = fingerprint
+                    result.fingerprint_label = f"{label or 'no match'} (alternate candidate)"
                 return dl_file, "", (entry if index > 0 else None)
             last_error = err
-            if stop_event.is_set():
-                break
 
+        if unverified_alternate:
+            last_error = f"{last_error}. Alternate candidates could not be confirmed by fingerprint"
         return None, last_error, None
+
+    def _accepts_alternate(self, entry: dict) -> bool:
+        """Apply the active selection policy to the replacement's own verdict."""
+        if self.decision_classifier is not None:
+            return (
+                entry.get("_decision_evaluated") is True
+                and entry.get("_decision_eligible") is True
+                and float(entry.get("_decision_probability") or 0) >= self.decision_threshold
+            )
+        return entry.get("_composite_score", 0) >= self.score_threshold
 
     def _search_and_select(
         self,
@@ -1453,7 +1483,17 @@ class MusicDownloader:
                 self._log_decision_calibration(artist, song, ranked, decision_best)
                 self.events.on_candidates_scored(artist, song, ranked)
 
-                if decision_best is None:
+                if decision_best is None and self.decision_provider == "decider":
+                    found = None
+                    result.candidates_ranked = len(ranked)
+                    result.decision_needs_review = decision_error is None
+                    result.reason = (
+                        f"Decider evaluation failed: {decision_error}"
+                        if decision_error is not None
+                        else "Decider did not approve a candidate; review required"
+                    )
+                    self.events.on_warn(result.reason)
+                elif decision_best is None:
                     # A vetoed or under-threshold best still beats a silent gap:
                     # report *why* it was not taken, which the atomic dimensions
                     # now make answerable ("origin" vs "studio"), not just a score.
@@ -1564,38 +1604,21 @@ class MusicDownloader:
                         result.reason = "User skipped"
                         return best, ranked, src
                     best, src = chosen, chosen.get("_source", "unknown")
-                elif has_con:
-                    if found is None:
-                        self.events.on_search_failed(artist, song, self.sources)
-                        result.reason = "No valid result"
-                        self._persist(
-                            state,
-                            state_lock,
-                            key,
-                            "failed",
-                            None,
-                            None,
-                            None,
-                            output_dir,
-                            state_filename=self.config.STATE_FILE,
-                writer=self._state_writer,
-                            result=result,
-                        )
-                        return best, ranked, src
-                    if not self.events.confirm_fn(artist, song, found):
+                    result.reason = None
+                    result.decision_needs_review = False
+                elif found is not None:
+                    if has_con and not self.events.confirm_fn(artist, song, found):
                         result.status = "skipped"
                         result.reason = "User skipped"
                         return best, ranked, src
                     best, src = found, found.get("_source", "unknown")
-                else:
-                    if found:
-                        best, src = found, found.get("_source", "unknown")
         else:
             for s in self.sources:
                 self.events.on_no_results(artist, song, s)
         if best is None:
-            self.events.on_search_failed(artist, song, self.sources)
-            result.reason = "No valid result"
+            if result.reason is None:
+                self.events.on_search_failed(artist, song, self.sources)
+                result.reason = "No valid result"
             self._persist(
                 state,
                 state_lock,
@@ -1672,16 +1695,17 @@ class MusicDownloader:
                     )
                 finally:
                     release_fingerprint_slot(self._fingerprint_cache, url, artist, song)
-                if fp_conf > 0.4 or self.require_fingerprint:
-                    if fp_conf > 0.4:
-                        self.events.on_fingerprint_low_confidence(artist, song, fp_title)
-                    fp_ok, fp_conf, fp_title, fp_label = self._try_next_fp(
-                        ranked, artist, song, output_dir, result
-                    )
-                elif not fp_ok:
+            if not fp_ok:
+                if fp_conf > 0.4:
+                    self.events.on_fingerprint_low_confidence(artist, song, fp_title)
+                else:
                     self.events.on_fingerprint_no_match(artist, song)
-                    if fp_label is None:
-                        fp_label = "no AcoustID match"
+                if ranked and (fp_conf > 0.4 or self.require_fingerprint):
+                    alternate = self._try_next_fp(ranked, artist, song, output_dir, result, url)
+                    if alternate[0]:
+                        return alternate
+                if fp_label is None:
+                    fp_label = "no AcoustID match"
         return fp_ok, fp_conf, fp_title, fp_label
 
     def _fingerprint_one(
@@ -1762,7 +1786,7 @@ class MusicDownloader:
         result.url = entry.get("webpage_url") or entry.get("url") or result.url
         result.source = entry.get("_source", result.source)
         result.matched_title = entry.get("title") or result.matched_title
-        result.duration_seconds = int(entry.get("duration") or 0) or result.duration_seconds
+        result.duration_seconds = int(entry.get("duration") or 0)
         result.heuristic_score = int(
             entry.get("_heuristic_score", entry.get("_composite_score", 0))
         )
@@ -1918,7 +1942,7 @@ class MusicDownloader:
             or result.decision_threshold - margin <= probability < result.decision_threshold
         )
 
-    def _diversified_alternates(self, ranked) -> list:
+    def _diversified_alternates(self, ranked, current_url: str) -> list:
         """Pick alternate candidates worth a second fingerprint.
 
         Taking the next *N* by score spends the partial-download and AcoustID
@@ -1931,11 +1955,14 @@ class MusicDownloader:
         Ties fall back to score order, so the choice stays deterministic.
         """
         pool = []
-        for entry, score, _ in ranked[1:]:
-            if score < self.score_threshold:
-                break
+        seen_urls = {current_url}
+        for entry, score, _ in ranked:
+            url = entry.get("webpage_url") or entry.get("url")
+            if not url or url in seen_urls or not self._accepts_alternate(entry):
+                continue
             title = normalize_title(strip_featuring((entry.get("title") or "").lower()))
             if title:
+                seen_urls.add(url)
                 pool.append((title, int(score or 0), entry))
         if not pool:
             return []
@@ -1961,7 +1988,7 @@ class MusicDownloader:
             chosen_titles.append(title)
         return chosen
 
-    def _try_next_fp(self, ranked, artist, song, output_dir, result):
+    def _try_next_fp(self, ranked, artist, song, output_dir, result, current_url):
         """Fingerprint alternates in parallel and adopt the first real match.
 
         Done one at a time this cost, per alternate, a full partial download plus
@@ -1971,7 +1998,7 @@ class MusicDownloader:
         serialises the API calls themselves, which is correct: that limit is
         real.
         """
-        alternates = self._diversified_alternates(ranked)
+        alternates = self._diversified_alternates(ranked, current_url)
         if not alternates:
             return False, 0.0, None, "low confidence (no alternate match)"
 
@@ -2009,6 +2036,7 @@ class MusicDownloader:
                 continue
             if verified:
                 self._adopt_candidate(result, entry)
+                result.decision_needs_review = self._needs_review(result)
                 return True, confidence, title, f"verified next candidate {confidence:.0%}"
         return False, 0.0, None, "low confidence (no alternate match)"
 

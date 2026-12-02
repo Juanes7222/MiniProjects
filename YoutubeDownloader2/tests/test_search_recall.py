@@ -403,6 +403,58 @@ class TestDownloadFallback:
         assert result.fingerprint_confidence == 0.0
         assert "alternate" in result.fingerprint_label
 
+    @pytest.mark.parametrize("fingerprint_matches", [False, True])
+    def test_strict_replacement_needs_its_own_model_verdict_and_fingerprint(
+        self, tmp_path, fingerprint_matches
+    ) -> None:
+        with patch("ytdl_core.core.configure_fpcalc", return_value="fpcalc"):
+            dl = MusicDownloader(
+                use_decider=True, acoustid_key="key", require_fingerprint=True,
+                decision_threshold=0.35,
+            )
+        primary, candidate = (row[0] for row in self._ranked())
+        approved = dict(
+            candidate, duration=315, _decision_evaluated=True, _decision_eligible=True,
+            _decision_probability=0.81,
+        )
+        rejected = [
+            dict(approved, webpage_url="https://example.test/low", _decision_probability=0.349),
+            dict(approved, webpage_url="https://example.test/veto", _decision_eligible=False),
+            dict(approved, webpage_url="https://example.test/unseen", _decision_evaluated=False),
+        ]
+        ranked = [(entry, entry["_composite_score"], {}) for entry in [*rejected, approved, primary]]
+        result = _Result()
+        result.fingerprint_verified = True
+        result.fingerprint_confidence = 0.99
+        target = tmp_path / "out.mp3"
+        verdict = (fingerprint_matches, 0.82 if fingerprint_matches else 0.0, "Song", "test verdict")
+        with (
+            patch.object(dl._fingerprint_cache, "get", return_value=None),
+            patch.object(dl._fingerprint_cache, "coalesce", return_value=False),
+            patch.object(dl, "_fingerprint_one", return_value=verdict) as fingerprint,
+            patch(
+                "ytdl_core.core.execute_download", side_effect=[(None, "unavailable"), (target, "")]
+            ) as download,
+        ):
+            file, reason, used = dl._download_with_fallback(
+                ranked, primary, "Artist", "Song", tmp_path, "mp3", "320",
+                _Event(), {}, _Lock(), primary["url"], 200, result,
+            )
+
+        fingerprint.assert_called_once_with(
+            approved["webpage_url"], "Artist", "Song", tmp_path, expected_duration=315
+        )
+        expected_urls = [primary["url"]]
+        if fingerprint_matches:
+            expected_urls.append(approved["url"])
+            assert (file, reason, used) == (target, "", approved)
+            assert result.fingerprint_confidence == 0.82
+        else:
+            assert file is None and used is None
+            assert "could not be confirmed by fingerprint" in reason
+            assert result.fingerprint_confidence == 0.99
+        assert [call.args[0] for call in download.call_args_list] == expected_urls
+
 
 class TestStateProvenance:
     def test_channel_is_persisted_on_success(self, tmp_path) -> None:

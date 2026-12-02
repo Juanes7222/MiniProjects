@@ -123,12 +123,15 @@ def test_a_second_alternate_declares_its_own_duration(tmp_path: Path):
 # A title is required: _diversified_alternates drops untitled candidates, and
     # it needs distinct titles to choose between.
     ranked = [
-        ({"title": "Song (Official)", "webpage_url": "u0", "duration": 100}, 100, {}),
-        ({"title": "Song Live", "webpage_url": "u1", "duration": 250}, 90, {}),
-        ({"title": "Song Acoustic", "webpage_url": "u2", "duration": 375}, 80, {}),
-        ({"title": "Song Karaoke", "webpage_url": "u3", "duration": 500}, 70, {}),
+        (dict(title=title, webpage_url=url, duration=seconds, _composite_score=score), score, {})
+        for title, url, seconds, score in (
+            ("Song (Official)", "u0", 100, 100),
+            ("Song Live", "u1", 250, 90),
+            ("Song Acoustic", "u2", 375, 80),
+            ("Song Karaoke", "u3", 500, 70),
+        )
     ]
-    dl._try_next_fp(ranked, "A", "S", tmp_path, type("R", (), {"duration_seconds": 100})())
+    dl._try_next_fp(ranked, "A", "S", tmp_path, type("R", (), {"duration_seconds": 100})(), "u0")
 
     # Fan-out is 3 by default, so the first three alternates are tried, each with
     # its own duration; a candidate with no duration falls back rather than
