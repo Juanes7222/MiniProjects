@@ -732,10 +732,10 @@ class TestDownload:
         assert best is eligible
         assert result.selection_method == "jev-fallback"
 
-    def test_vetoed_candidate_is_used_when_nothing_else_is_eligible(
+    def test_vetoed_candidate_requires_review_when_nothing_else_is_eligible(
         self, config, spy, output_dir
     ):
-        """With every candidate vetoed, the strongest heuristic one still saves the run."""
+        """Explicit vetoes survive heuristic fallback."""
         cover = _fake_search_result(score=90)
         cover["title"] = "Artist - Song (Cover)"
         vetoed = dict(cover)
@@ -777,8 +777,8 @@ class TestDownload:
                 None,
             )
 
-        assert best is vetoed
-        assert result.selection_method == "jev-fallback"
+        assert best is None
+        assert result.decision_needs_review
         warnings = [str(call) for call in spy.calls if call[0] == "on_warn"]
         assert any("rejected on origin" in message for message in warnings)
 

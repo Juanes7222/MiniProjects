@@ -137,6 +137,7 @@ class FingerprintVerdict:
     verified: bool
     confidence: float
     matched_title: Optional[str]
+    recording_id: Optional[str] = None
 
     def as_tuple(self) -> tuple[bool, float, Optional[str]]:
         return self.verified, self.confidence, self.matched_title
@@ -169,17 +170,17 @@ class FingerprintCache:
         if not self._cache.enabled or not url:
             return None
         payload = self._cache.get_json(self._key(url, artist, song))
-        if not isinstance(payload, (list, tuple)) or len(payload) != 3:
+        if not isinstance(payload, (list, tuple)) or len(payload) not in (3,4):
             return None
-        verified, confidence, title = payload
-        return FingerprintVerdict(bool(verified), float(confidence), title)
+        verified, confidence, title, *ids = payload
+        return FingerprintVerdict(bool(verified), float(confidence), title, ids[0] if ids else None)
 
     def put(self, url: str, artist: str, song: str, verdict: FingerprintVerdict) -> None:
         if not self._cache.enabled or not url:
             return
         self._cache.put_json(
             self._key(url, artist, song),
-            [verdict.verified, verdict.confidence, verdict.matched_title],
+            [verdict.verified, verdict.confidence, verdict.matched_title, verdict.recording_id],
             self._ttl,
         )
 
@@ -236,7 +237,7 @@ def _interruptible_sleep(seconds: float, circuit_breaker: AcoustIDCircuitBreaker
         remaining -= slice_seconds
 
 
-def _score_matches(results, artist: str, song: str, config: Config, on_info) -> tuple[bool, float, str]:
+def _score_matches(results, artist: str, song: str, config: Config, on_info, on_recording=None) -> tuple[bool, float, str]:
     """Pick the best AcoustID result for the requested artist and song."""
     best_conf = 0.0
     best_title = ""
@@ -252,6 +253,8 @@ def _score_matches(results, artist: str, song: str, config: Config, on_info) -> 
                     f"with confidence {score:.2f} "
                     f"(artist sim: {a_sim}, title sim: {t_sim})[/green]"
                 )
+            if on_recording and _rec_id:
+                on_recording(_rec_id)
             return True, score, title or ""
         if score > best_conf:
             best_conf = score
@@ -308,6 +311,7 @@ def verify_fingerprint(
     on_warn: Optional[Callable[[str], None]] = None,
     on_info: Optional[Callable[[str], None]] = None,
     on_fingerprint_error: Optional[Callable[[str, str, str], None]] = None,
+    on_recording: Optional[Callable[[str], None]] = None,
 ) -> tuple[bool, float, str]:
     """
     Verify an audio file's fingerprint against AcoustID.
@@ -352,7 +356,7 @@ def verify_fingerprint(
                 force_fpcalc=bool(fpcalc),
             ))
             circuit_breaker.record_success()
-            return _score_matches(results, artist, song, config, on_info)
+            return _score_matches(results, artist, song, config, on_info, on_recording)
 
         except Exception as exc:
             message = str(exc)

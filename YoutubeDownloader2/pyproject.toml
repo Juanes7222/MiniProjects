@@ -39,6 +39,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+language = ["faster-whisper>=1.2", "numpy"]
+training = ["scikit-learn>=1.4"]
 cli = [
     "rich>=13.7",
 ]

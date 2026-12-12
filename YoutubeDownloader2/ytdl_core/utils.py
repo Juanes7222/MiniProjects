@@ -173,7 +173,7 @@ def remove_matching_noise(text: str) -> str:
 
 
 _FEAT_PATTERN = re.compile(
-    r"\s*(feat\.?|ft\.?|with|&|\+)\s+.+$",
+    r"(?:\s+|[(\[])\s*(?:feat(?:uring)?\.?|ft\.?)\s+.+$",
     re.IGNORECASE,
 )
 
@@ -210,8 +210,8 @@ class PhraseMatcher:
         if mapping:
             # " a " and " b c " as one alternation over a space-padded haystack is
             # exactly the old substring-per-phrase behaviour, in a single pass.
-            alternatives = "|".join(re.escape(f" {normalized} ") for normalized in mapping)
-            self._pattern: re.Pattern[str] | None = re.compile(alternatives)
+            alternatives = "|".join(re.escape(n) for n in sorted(mapping, key=len, reverse=True))
+            self._pattern: re.Pattern[str] | None = re.compile(rf"(?<!\S)(?:{alternatives})(?!\S)")
         else:
             self._pattern = None
 

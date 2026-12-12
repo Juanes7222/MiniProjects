@@ -124,22 +124,18 @@ Kev and Decider speak the same endpoint (`POST /v1/systemone`), so switching is 
 flag and nothing else. Decider also runs without an NVIDIA card, which Kev does
 not; that is the case to reach for it on.
 
-Which one to pick is a measurement, not a fact. On its own model cards Decider is
-behind Jev on knowledge and multi-hop questions and ahead on calibration, and our
-workload — is this upload the right song by the right artist — is closer to the
-second than the first. Neither number was measured on these questions, so the
-honest answer is that `--kev` is the default and the other two are there to be
-compared on your data.
+The CLI uses the heuristic unless a provider flag is set. The scored search path
+uses recording contract v4. It asks about the main title and lead performer,
+then asks about language and performance type only when there is evidence
+to interpret. A near tie can trigger one additional comparison with options to
+abstain. Four candidates need 8–17 questions. `--decision-questions` sets the
+per-evaluation budget (minimum 4). Historical v3 payloads without the new
+evidence fields remain replayable through the library.
 
-The local server's health, batching and prefix-cache statistics are reported at
-startup, so a silent slowdown shows up there rather than as a thousand identical
-timeouts. Decider's supervisor reports the device it actually loaded on, which
-matters because a CPU server answers correctly and is orders of magnitude slower.
-
-`--decision-questions` is the main speed dial: every question is prefilled as its
-own sequence, so the cost of an evaluation scales with the question count
-(candidates × dimensions, plus one tie-break). Lower it to go faster, raise it to
-arbitrate more candidates.
+The decision score is a bounded ranking signal. The JSON field
+`decision_probability` keeps its historical name for compatibility.
+`calibrated_probability` is only populated by a separately trained ranker.
+An explicit veto remains in force across automatic fallback attempts.
 
 `--decision-threshold` and `--decision-runs` apply to whichever model is in use.
 
@@ -152,6 +148,48 @@ cleanly and then never return.
 are the former per-provider names. They still work and now say
 `--decision-runs`, `--decision-threshold` and `--decision-timeout`; the old ones
 warn once and will go away.
+
+## Recording preferences and review
+
+Run a metadata-only heuristic preview with the same multi-source search and
+filters used by the downloader. This command never starts a decision server.
+
+```powershell
+ytdl --file song.json --dry-run --sources youtube
+ytdl --file song.json --decider --decision-calibration-log decisions.jsonl
+```
+
+The CLI reads `selection-rules.json` in the working directory when present.
+Use `--selection-rules PATH` to select another file. In `--review`, press
+`x` to exclude that upload for this artist and song while keeping the file.
+Remove the exclusion from the JSON to undo it. A rule can look like this.
+
+```json
+{
+  "Marcos Witt::De Gloria En Gloria": {
+    "reject": ["youtube:0O2XfbxNIPc"],
+    "album": "Tú y Yo (En Vivo)"
+  }
+}
+```
+
+Optional fields include an exact `youtube_id`, a validated `channel_id`,
+an `accept` list of confirmed recordings and a `language` code such as
+`es`. A pin or confirmation overrides automatic metadata filters, including
+the album preference. A rejection wins over a pin. Without an exact album
+match an album rule leaves the request for review. Preferences are scoped to
+the artist and song. A rule never replaces an existing file on its own.
+
+For language checks install `pip install ".[language]"` and supply
+`--language-model PATH` pointing to a local multilingual faster-whisper
+directory. If the requested language is missing from metadata, the downloader
+checks two separate voiced intervals in a partial clip before downloading the
+whole file. Both must agree with the request at 0.75 or higher. Without a
+usable model or enough voice evidence the candidate remains unconfirmed.
+This feature can abstain frequently on music.
+
+See [the evaluation notes](PRUEBAS_SELECCION.md) for the replay tool, training
+format and measured limitations.
 
 ## Downloads
 

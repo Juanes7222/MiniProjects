@@ -6,6 +6,7 @@ user decide by ear, with single-key actions that are persisted to the
 download state immediately:
 
     a      accept (mark as manually verified)
+    x      reject this recording for this request, keeping the file
     d      delete the file (requires a second y)
     r      re-download the song (strict fingerprint mode)
     f      re-run the AcoustID fingerprint on the full file
@@ -30,6 +31,8 @@ from rich.console import Console
 from rich.panel import Panel
 
 from ..state import load_state, save_state
+from ..matching import media_id, platform, rule_key
+from ..json_io import write_json_atomic
 from ..utils import format_duration, migrate_legacy_audio_path
 
 _ACTIONS = ("accept", "delete", "redownload", "fingerprint", "listen", "skip")
@@ -83,7 +86,9 @@ def _build_candidates(
         if not path.exists():
             continue
         entry["file_path"] = str(path)
-        suspect = bool(entry.get("fingerprint_confidence", 0) > 0)
+        suspect = bool(
+            entry.get("decision_needs_review") or entry.get("fingerprint_confidence", 0) > 0
+        )
         if only_suspects and not suspect:
             continue
         artist, song = key.split("::", 1)
@@ -158,6 +163,29 @@ def _update_state(
     save_state(state, output_dir, state_filename)
 
 
+def reject_recording(config, cand):
+    """Persist a request-scoped exclusion without deleting the downloaded file."""
+    path = Path(config.SELECTION_RULES_PATH)
+    row = cand["entry"]
+    if not media_id(row):
+        raise ValueError("The recording has no media identifier")
+    code = f"{platform(row)}:{media_id(row)}"
+    rules = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
+    normalized = rule_key(cand["artist"], cand["song"])
+    key = next(
+        (k for k in rules if "::" in k and rule_key(*k.split("::", 1)) == normalized), cand["key"]
+    )
+    record = rules.setdefault(key, {})
+    if code not in record.setdefault("reject", []):
+        record["reject"].append(code)
+    if code in record.get("accept", []):
+        record["accept"].remove(code)
+    if record.get("youtube_id") == media_id(row):
+        record.pop("youtube_id")
+    write_json_atomic(path, rules)
+    config.SELECTION_RULES[normalized] = record
+
+
 def _run_fingerprint(dl: Any, path: Path, artist: str, song: str) -> tuple[bool, float, str]:
     if not getattr(dl, "acoustid_key", None):
         return False, 0.0, "no key"
@@ -228,11 +256,13 @@ def _render(
         f"[dim]{format_duration(dur)} | {size}[/dim]"
     )
     console.print(f"  [dim]{pstr}[/dim]")
+    if entry.get("source_title"):
+        console.print(f"  {entry['source_title']} · {entry.get('channel') or '?'}", markup=False)
     console.print(f"  [yellow]fingerprint:[/yellow] {_fingerprint_text(entry)}")
     console.print(f"  [dim]{last_action}[/dim]")
     console.print()
     console.print(
-        "[bold]\\[a][/bold]ceptar  [bold]\\[d][/bold]eliminar  [bold]\\[r][/bold]e-descargar  "
+        "[bold]\\[x][/bold] rechazar versión  [bold]\\[a][/bold]ceptar  [bold]\\[d][/bold]eliminar  [bold]\\[r][/bold]e-descargar  "
         "[bold]\\[f][/bold]ingerprint  [bold]\\[l][/bold]istening  [bold]\\[s][/bold]altar  "
         "[bold]\\[q][/bold]uit"
     )
@@ -298,7 +328,9 @@ def run_interactive_review(
         else:
             try:
                 key = (
-                    input("  [a]ccept [d]elete [r]edownload [f]ingerprint [l]isten [s]kip [q]uit: ")
+                    input(
+                        "  [a]ccept [x]reject recording [d]elete [r]edownload [f]ingerprint [l]isten [s]kip [q]uit: "
+                    )
                     .strip()
                     .lower()[:1]
                     .encode()
@@ -318,9 +350,25 @@ def run_interactive_review(
                 status="verified",
                 fingerprint_verified=True,
                 fingerprint_label="manual verify (listened)",
+                reviewed_media=f"{platform(cand['entry'])}:{media_id(cand['entry'])}",
             )
             stats["accept"] += 1
             last_action = f"[green]Accepted: {cand['song']}[/green]"
+            i += 1
+        elif key == b"x":
+            try:
+                reject_recording(dl.config, cand)
+                _update_state(
+                    output_dir,
+                    cand["key"],
+                    state_filename=dl.config.STATE_FILE,
+                    decision_needs_review=True,
+                    fingerprint_label="recording rejected manually",
+                )
+            except (OSError, ValueError) as exc:
+                last_action = f"[red]{exc}[/red]"
+                continue
+            last_action = f"[yellow]Rejected recording, file retained: {cand['song']}[/yellow]"
             i += 1
         elif key == b"d":
             _render(

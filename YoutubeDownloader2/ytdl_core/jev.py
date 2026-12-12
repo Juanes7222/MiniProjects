@@ -282,6 +282,14 @@ class JevClassifier:
         if isinstance(runs, bool) or not isinstance(runs, int) or runs < 1:
             raise JevEvaluationError(f"{self.provider_name} runs must be at least 1")
 
+        # The batch scorer supplies structured evidence. Direct v3 payloads remain
+        # replayable for calibration, without mixing their answers into v4.
+        if all(c.get("_composite_score",0) <= dq.HARD_REJECT_SCORE for c in candidates):
+            return None, self._unevaluated(candidates)
+        if any("_main_title" in c for c in candidates):
+            from .recording import select_recording
+            return select_recording(self, artist, song, candidates, reference_metadata, runs)
+
         # The heuristic has already ruled out some candidates; spending model
         # tokens on them costs time and, in a real run, let a model score of 87
         # overrule a correct "instrumental" rejection. Everything the model does
@@ -397,7 +405,7 @@ class JevClassifier:
             entry["_decision_contract"] = dq.QUESTION_CONTRACT_VERSION
             entry["_decision_evaluated"] = True
             entry["_decision_score"] = score
-            entry["_decision_probability"] = score
+            entry["_decision_probability"] = min(1.0, score)
             entry["_decision_ranking_score"] = ranking_score
             entry["_decision_provenance"] = provenance
             entry["_decision_provenance_bonus"] = bonus
@@ -436,8 +444,9 @@ class JevClassifier:
         evaluated.sort(
             key=lambda item: (
                 item[0]["_decision_eligible"],
+                item[0]["_decision_probability"] >= self.threshold,
                 item[0]["_decision_stable"],
-                item[1],
+                item[0]["_decision_score"],
                 item[0].get("_heuristic_score", 0),
             ),
             reverse=True,

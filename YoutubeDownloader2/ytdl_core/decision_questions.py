@@ -481,27 +481,12 @@ def gate_floor_for(
 
 
 def deterministic_shield(candidate: dict, artist: str, song: str) -> bool:
-    """Whether this candidate is provably the right one without asking a model.
-
-    All three must hold:
-
-    * the normalised title is **exactly** the normalised requested title, so the
-      upload is not a medley, an alternate take, a live cut or a re-title;
-    * the publisher is proven: a ``- Topic`` channel belonging to this artist, or a
-      VEVO-style official channel (:func:`provenance_signal`). An artist's own
-      channel counts too -- it is the same fact about a different spelling of it;
-    * the candidate was not hard-rejected by the heuristic, so no title word
-      ("cover", "instrumental", "lyrics") contradicts the match.
-
-    This exists because a miscalibrated probability must not be able to veto a fact.
-    A gate floor tuned on a handful of songs is a guess; "a channel this artist
-    controls, carrying the exact requested title" is not. It is deliberately narrow
-    -- no fuzzy title match, no duration tolerance, no "close enough" channel -- so
-    it cannot rescue the bad-search-result case the floors are there to catch.
-    """
+    """Only consider validated channel IDs, never display names alone."""
     if int(candidate.get("_composite_score") or 0) <= HARD_REJECT_SCORE:
         return False
 
+    if not candidate.get("_validated_channel") or candidate.get("_review_reason") or candidate.get("_edition_risk"):
+        return False
     if provenance_signal(candidate, artist) == "unknown":
         return False
 
@@ -584,12 +569,12 @@ def provenance_signal(candidate: dict, artist: str = "") -> str:
     artist_clean = normalize_title(strip_featuring(str(artist or "").lower()))
     owned_by_artist = (
         bool(artist_clean)
-        and f" {artist_clean} " in f" {channel_clean} "
+        and channel_clean in {artist_clean,"official "+artist_clean,artist_clean+" topic",artist_clean+" official",artist_clean+" oficial"}
     )
 
     if channel_clean.endswith(" topic"):
         return "topic_channel" if owned_by_artist else "unknown"
-    if channel_clean.endswith("vevo"):
+    if artist_clean and channel_clean == artist_clean.replace(" ", "") + "vevo":
         return "official_audio"
     if owned_by_artist:
         return "artist_channel"

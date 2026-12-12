@@ -26,6 +26,11 @@ class DownloadResult:
     heuristic_score: int = 0
     composite_score: int = 0
     score_breakdown: dict[str, int] = field(default_factory=dict)
+    initial_candidate_id: Optional[str] = None
+    final_candidate_id: Optional[str] = None
+    recording_id: Optional[str] = None
+    decision_contract: Optional[int] = None
+    decision_stability_measured: bool = False
     decision_provider: str = "heuristic"
     decision_probability: Optional[float] = None
     decision_samples: list[float] = field(default_factory=list)
@@ -39,6 +44,9 @@ class DownloadResult:
     decision_confidence: Optional[float] = None
     decision_needs_review: bool = False
     selection_method: str = "heuristic"
+    stage_ms: dict[str, float] = field(default_factory=dict)
+    queue_ms: dict[str, float] = field(default_factory=dict)
+    calibrated_probability: Optional[float] = None
     candidates_ranked: int = 0
     fallback_used: bool = False
 

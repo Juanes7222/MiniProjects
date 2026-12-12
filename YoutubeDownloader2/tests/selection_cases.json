@@ -1,0 +1,206 @@
+[
+  {
+    "artist": "Jose Luis Reyes",
+    "song": "Cuán Grande",
+    "previous": {
+      "id": "wLY15uh5vI0",
+      "title": "Algo Grande Viene Pista - José Luis Reyes",
+      "channel": "Jesuspandevida203",
+      "duration": 282,
+      "_source": "youtube"
+    },
+    "competitors": []
+  },
+  {
+    "artist": "Jose Luis Reyes",
+    "song": "Solo Dios",
+    "previous": {
+      "id": "ocNvVNfDr_Q",
+      "title": "Jose Luis Reyes- El Dios De Lo Imposible- Video Lyric",
+      "channel": "JOSE LUIS REYES",
+      "duration": 245,
+      "_source": "youtube"
+    },
+    "competitors": []
+  },
+  {
+    "artist": "Jose Luis Reyes",
+    "song": "Mi Esperanza",
+    "previous": {
+      "id": "9p0u5N7mtEU",
+      "title": "JOSE LUIS DESTINE (MI ESPERANZA )",
+      "channel": "Jose Luis Destine",
+      "duration": 205,
+      "_source": "youtube"
+    },
+    "competitors": []
+  },
+  {
+    "artist": "Jose Luis Reyes",
+    "song": "Alza Tu Voz",
+    "previous": {
+      "id": "WisMYUnXl8Q",
+      "title": "Alza Tus Ojos",
+      "channel": "JOSE LUIS REYES",
+      "duration": 267,
+      "_source": "youtube"
+    },
+    "competitors": []
+  },
+  {
+    "artist": "Juan Carlos Alvarado",
+    "song": "El Shaddai",
+    "previous": {
+      "id": "kEh5zoy6I-k",
+      "title": "El Shaddai,  Mi capitán (Medley)",
+      "channel": "Juan Carlos Alvarado",
+      "duration": 345,
+      "_source": "youtube"
+    },
+    "competitors": []
+  },
+  {
+    "artist": "Juan Carlos Alvarado",
+    "song": "Fuego",
+    "previous": {
+      "id": "_DGwZGVH_e8",
+      "title": "PISTA-  DIOS EL MAS GRANDE (FUEGO) Juan Carlos Alvarado-Video Letras",
+      "channel": "Juan Carlos Alvarado",
+      "duration": 459,
+      "_source": "channel"
+    },
+    "competitors": []
+  },
+  {
+    "artist": "Juan Carlos Alvarado",
+    "song": "Mi Todo Eres Tú",
+    "previous": {
+      "id": "MN9n3sHTTNw",
+      "title": "Mi mejor adoración es entregarte todo mi corazón #adoraciónextrema #juancarlosalvarado",
+      "channel": "Juan Carlos Alvarado",
+      "duration": 61,
+      "_source": "channel"
+    },
+    "competitors": []
+  },
+  {
+    "artist": "Los Hijos Del Rey",
+    "song": "Oh Fuego Ven",
+    "previous": {
+      "id": "qhMbfUy8DEY",
+      "title": "Con tu fuego - Los Hijos del Rey (Video Clip Oficial)",
+      "channel": "Música Tropical Cristiana",
+      "duration": 305,
+      "_source": "youtube"
+    },
+    "competitors": [
+      {
+        "id": "_l31mefbaYs",
+        "title": "Los hijos del Rey o fuego ven",
+        "channel": "Jesus Medrano",
+        "duration": 245.0,
+        "_source": "youtube"
+      }
+    ]
+  },
+  {
+    "artist": "Los Hijos Del Rey",
+    "song": "Vámonos Hermanos",
+    "previous": {
+      "id": "AJ_EvUjvSD8",
+      "title": "Manuel García y su grupo LOS HIJOS DEL REY tema (((( VÁMONOS HNOS AL SERVICIO DE DIOS))))",
+      "channel": "LOS HIJOS DEL REY de Jacksonville florida",
+      "duration": 269,
+      "_source": "youtube"
+    },
+    "competitors": []
+  },
+  {
+    "artist": "Marcos Witt",
+    "song": "De Gloria En Gloria",
+    "previous": {
+      "id": "0O2XfbxNIPc",
+      "title": "De Glória em Glória (De Gloria en Gloria)",
+      "channel": "Marcos Witt Oficial",
+      "duration": 235,
+      "_source": "youtube"
+    },
+    "expected": [
+      "E_ryat31qT8",
+      "4iUEq3VOHos"
+    ],
+    "rejected": [
+      "0O2XfbxNIPc"
+    ],
+    "competitors": [
+      {
+        "id": "4iUEq3VOHos",
+        "title": "De Gloria en Gloria",
+        "artists": [
+          "Marcos Witt"
+        ],
+        "artist_ids": [
+          "UC3mtHD1HICCpqgEfPVN5qoA"
+        ],
+        "album": "Tú y Yo (Remasterizado)",
+        "duration": 234,
+        "_source": "ytmusic_api"
+      },
+      {
+        "id": "E_ryat31qT8",
+        "title": "De Gloria en Gloria",
+        "channel": "Marcos Witt",
+        "artists": [
+          "Marcos Witt"
+        ],
+        "artist_ids": [
+          "UC3mtHD1HICCpqgEfPVN5qoA"
+        ],
+        "album": "Tú y Yo (En Vivo)",
+        "duration": 234,
+        "_source": "ytmusic_api"
+      },
+      {
+        "id": "weT0GESfRbk",
+        "title": "De gloria en gloria",
+        "channel": "Marcos Witt",
+        "artists": [
+          "Marcos Witt"
+        ],
+        "artist_ids": [
+          "UC3mtHD1HICCpqgEfPVN5qoA"
+        ],
+        "album": "Lo Mejor de Instrumentales",
+        "duration": 244,
+        "_source": "ytmusic_api"
+      }
+    ]
+  },
+  {
+    "artist": "Marcos Witt",
+    "song": "Majestuoso Poderoso",
+    "previous": {
+      "id": "xODYnxwPz_c",
+      "title": "Marcos Witt | Poderoso feat. @KikePavonOficial  & @factordecambio  (Video Oficial)",
+      "channel": "Marcos Witt Oficial",
+      "duration": 215,
+      "_source": "channel"
+    },
+    "competitors": [
+      {
+        "id": "JNsrGoMZLq4",
+        "title": "Majestuoso Poderoso",
+        "channel": "Marcos Witt",
+        "artists": [
+          "Marcos Witt"
+        ],
+        "artist_ids": [
+          "UC3mtHD1HICCpqgEfPVN5qoA"
+        ],
+        "album": "Tú y Yo (En Vivo)",
+        "duration": 287,
+        "_source": "ytmusic_api"
+      }
+    ]
+  }
+]

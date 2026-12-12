@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Optional
 
 from .config import Config
+from .matching import rule_key, platform, media_id
 from .state import has_local_file
 from .utils import normalize_title
 
@@ -105,8 +106,7 @@ def backfill_channels(state: dict, opts: Optional[dict] = None, workers: int = 4
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         futures = {
-            pool.submit(_probe_channel, entry["url"], opts): (key, entry)
-            for key, entry in pending
+            pool.submit(_probe_channel, entry["url"], opts): (key, entry) for key, entry in pending
         }
         for future in as_completed(futures):
             key, entry = futures[future]
@@ -137,6 +137,8 @@ class ChannelTrust:
         self.base_bonus = cfg.TRUSTED_CHANNEL_BONUS
         self.seen_bonus = cfg.TRUSTED_CHANNEL_BONUS_SEEN
         self.artist_bonus = cfg.TRUSTED_ARTIST_CHANNEL_BONUS
+        self._rules = cfg.SELECTION_RULES
+        self._labels: dict[tuple[str, str], list[int]] = {}
         self._channels: dict[str, dict[str, Any]] = {}
         # The model is folded forward as each download completes, from several
         # stage workers at once. ``weight += 1`` is a read-modify-write, so
@@ -185,6 +187,17 @@ class ChannelTrust:
             if not channel:
                 continue
             artist = str(key).split("::", 1)[0]
+            song = str(key).partition("::")[2]
+            rule = trust._rules.get(rule_key(artist, song), {})
+            video = f"{platform(entry)}:{media_id(entry)}"
+            rejected = video in rule.get("reject", [])
+            accepted = entry.get("fingerprint_verified") or video in rule.get("accept", [])
+            channel_id = str(entry.get("channel_url") or "").rstrip("/").split("/")[-1]
+            if channel_id and (accepted or rejected):
+                counts = trust._labels.setdefault((_norm(artist), channel_id), [0, 0])
+                counts[int(rejected)] += 1
+            if rejected:
+                continue
             trust.add(
                 channel,
                 artist=artist,
@@ -200,6 +213,13 @@ class ChannelTrust:
 
     def is_known(self, channel: str) -> bool:
         return _norm(channel) in self._channels
+
+    def recording_bonus(self, entry: dict, artist: str) -> int:
+        channel_id = entry.get("channel_id") or channel_url_for(entry).rstrip("/").split("/")[-1]
+        if not channel_id:
+            return 0
+        good, bad = self._labels.get((_norm(artist), channel_id), [0, 0])
+        return round((2 * (good + 1) / (good + bad + 2) - 1) * self.max_bonus)
 
     def bonus_for(self, channel: str, artist: Optional[str] = None) -> int:
         """Score bonus for a candidate published on *channel*.

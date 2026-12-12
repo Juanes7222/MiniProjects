@@ -134,6 +134,9 @@ def test_skip_existing_survives_a_verify_pass(tmp_path):
 
     # And a file whose contents changed still re-downloads rather than skipping.
     audio.write_bytes(b"\xff" * 1000)
-    events, result = run("verified")
+    from unittest.mock import patch
+    with patch("ytdl_core.core.search_all_sources",return_value=[]) as search:
+        events, result = run("verified")
+        search.assert_called_once()
     assert result.status != "skipped", "a modified file must not be skipped"
     assert events.mismatched == ["Artist -- Song"]

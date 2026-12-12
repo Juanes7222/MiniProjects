@@ -22,6 +22,8 @@ from .config import (
     DEFAULT_SOFT_TERMS,
     Config,
 )
+from .learned import predict
+from .matching import evidence, rule_key, title_weights
 from .utils import (
     PhraseMatcher,
     normalize_title,
@@ -33,7 +35,7 @@ from .utils import (
 if TYPE_CHECKING:
     from .channels import ChannelTrust
 
-_CATALOG_SOURCES = ("ytmusic_api", "itunes")
+_CATALOG_SOURCES = ("ytmusic_api", "ytmusic_album", "itunes")
 
 
 def _terms(explicit, default) -> frozenset[str]:
@@ -68,7 +70,9 @@ def build_query_context(
 ) -> QueryContext:
     """Precompute the per-song invariants used by :func:`score_youtube_result`."""
     cfg = config or Config()
-    forbidden = _terms(getattr(cfg, "FORBIDDEN_TERMS", DEFAULT_FORBIDDEN_TERMS), DEFAULT_FORBIDDEN_TERMS)
+    forbidden = _terms(
+        getattr(cfg, "FORBIDDEN_TERMS", DEFAULT_FORBIDDEN_TERMS), DEFAULT_FORBIDDEN_TERMS
+    )
     live = _terms(getattr(cfg, "LIVE_TERMS", DEFAULT_LIVE_TERMS), DEFAULT_LIVE_TERMS)
     soft = _terms(getattr(cfg, "SOFT_TERMS", DEFAULT_SOFT_TERMS), DEFAULT_SOFT_TERMS)
 
@@ -122,6 +126,22 @@ def score_youtube_result(
     """
     if context is None:
         context = build_query_context(artist, song, config)
+        # Standalone scoring must also respect explicit feedback and edition conflicts.
+        check = dict(result)
+        conflict = evidence(
+            check, artist, song, {}, config.SELECTION_RULES.get(rule_key(artist, song), {})
+        )
+        if check.get("_confirmed"):
+            return 500, {"confirmed_recording": 500}
+        if conflict in {
+            "user_rejected",
+            "wrong_id",
+            "alias_only",
+            "backing_album",
+            "language_conflict",
+            "unconfirmed_album",
+        }:
+            return -9999, {"hard_reject_" + conflict: -9999}
 
     entry = result
     raw_title = entry.get("title") or ""
@@ -138,8 +158,9 @@ def score_youtube_result(
     query_live = context.query_live
     is_live_version = bool(title_live and not query_live)
     live_descriptor_allowed = is_live_version and title_forbidden.issubset({"version", "extended"})
-    if title_forbidden and not query_forbidden and not live_descriptor_allowed:
-        return -9999, {f"hard_reject_{min(title_forbidden)}": -9999}
+    unrequested = title_forbidden - query_forbidden
+    if unrequested and not live_descriptor_allowed:
+        return -9999, {f"hard_reject_{min(unrequested)}": -9999}
 
     if is_live_version:
         breakdown["live_version"] = config.LIVE_PENALTY
@@ -149,7 +170,7 @@ def score_youtube_result(
     # applied on both the catalog fast path and the generic path below.
     trust_bonus = 0
     if channel_trust is not None and channel:
-        trust_bonus = channel_trust.bonus_for(channel, artist)
+        trust_bonus = channel_trust.recording_bonus(entry, artist)
     official_channel = _is_official_channel(channel)
 
     if entry.get("_source") in _CATALOG_SOURCES:
@@ -177,7 +198,7 @@ def score_youtube_result(
 
         if song_match >= 80 and artist_match >= 80:
             artist_factor = artist_match / 100.0
-            if entry.get("_source") == "itunes":
+            if entry.get("_source") in ("itunes", "ytmusic_album"):
                 # Resolved from the label's own catalogue entry via MusicBrainz,
                 # so the provenance is already proven -- score it as a flat
                 # bonus rather than compounding a fuzzy-match formula.
@@ -309,6 +330,8 @@ def rank_results(
 
     context = build_query_context(artist, song, config)
     scored = []
+    weights = title_weights(valid, artist)
+    rule = config.SELECTION_RULES.get(rule_key(artist, song), {})
     for raw in valid:
         entry = dict(raw)
         score, breakdown = score_youtube_result(
@@ -320,9 +343,52 @@ def rank_results(
             channel_trust,
             context=context,
         )
-        entry["_composite_score"] = score
+        conflict = evidence(entry, artist, song, weights, rule)
+        if entry.get("_confirmed"):
+            score, breakdown = 500, {"confirmed_recording": 500}
+        elif conflict:
+            entry["_review_reason"] = conflict
+            if score > -9999:
+                score, breakdown = -9999, {"hard_reject_" + conflict: -9999}
+        elif score > -9999:
+            breakdown["title_specificity"] = round(40 * (entry["_title_similarity"] - 1))
+            if entry.get("_edition_risk"):
+                breakdown["edition_uncertain"] = -15
+            if entry.get("_rrf"):
+                breakdown["query_consensus"] = min(
+                    10, round(entry["_rrf"] * config.SEARCH_RRF_K * 4)
+                )
+            if "remaster" in normalize_title(
+                entry.get("album") or ""
+            ) and "remaster" not in normalize_title(song + " " + rule.get("album", "")):
+                breakdown["alternate_master"] = -25
+            score = sum(breakdown.values())
         entry["_score_breakdown"] = breakdown
+        if (
+            config.SELECTION_RANKER
+            and score >= config.SCORE_THRESHOLD_REJECT
+            and not entry.get("_confirmed")
+        ):
+            calibrated = predict(entry, config.SELECTION_RANKER)
+            entry["_calibrated_probability"] = calibrated
+            # Never change eligibility or allow the learned score to bypass a veto.
+            breakdown["learned_rank"] = round(40 * calibrated)
+            score += breakdown["learned_rank"]
+        entry["_composite_score"] = score
         scored.append((entry, score, breakdown))
 
-    scored.sort(key=lambda x: x[1], reverse=True)
+    scored.sort(
+        key=lambda x: (x[1], x[0].get("_title_similarity", 0), x[0].get("_rrf", 0)), reverse=True
+    )
+    for i, (entry, score, _) in enumerate(scored):
+        if score <= -9999 or entry.get("_confirmed"):
+            continue
+        close = any(
+            abs(scored[j][1] - score) <= config.FP_RISK_MARGIN
+            for j in (i - 1, i + 1)
+            if 0 <= j < len(scored)
+        )
+        entry["_fp_risk"] = (
+            close or entry.get("_edition_risk") or entry.get("_title_similarity", 0) < 0.88
+        )
     return scored

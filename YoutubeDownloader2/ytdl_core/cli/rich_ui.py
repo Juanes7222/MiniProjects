@@ -296,6 +296,8 @@ class RichEvents(DownloaderEvents):
                         decision_cell = f"[yellow]{decision_percent}% x{decision_runs}[/yellow]"
                     else:
                         decision_cell = f"[red]{decision_percent}% x{decision_runs}[/red]"
+                if entry.get("_decision_contract") == 4:
+                    decision_cell = decision_cell.replace("%", "/100")
                 row.append(decision_cell)
             row.extend([heuristic_cell, signals])
             tbl.add_row(*row)
@@ -729,7 +731,7 @@ class RichEvents(DownloaderEvents):
                 status_cell,
                 format_duration(int(dur)) if dur else "--",
                 str(r.fuzzy_score),
-                decision_cell,
+                decision_cell.replace("%","/100",1) if r.decision_contract==4 else decision_cell,
                 heuristic_cell,
                 fp_cell,
                 sil_cell,

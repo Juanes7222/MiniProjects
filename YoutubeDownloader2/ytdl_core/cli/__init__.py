@@ -132,6 +132,22 @@ def main() -> None:
 
     args = parse_args()
     config = Config()
+    try:
+        if getattr(args, "selection_rules", None):
+            from ..matching import load_rules
+            config.SELECTION_RULES_PATH = str(args.selection_rules)
+            config.SELECTION_RULES = load_rules(args.selection_rules)
+        if getattr(args, "selection_ranker", None):
+            from ..learned import load_ranker
+            config.SELECTION_RANKER = load_ranker(args.selection_ranker)
+        if getattr(args, "language_model", None):
+            if not args.language_model.is_dir():
+                raise ValueError("Expected a local faster-whisper directory")
+            config.LANGUAGE_MODEL=str(args.language_model)
+    except (OSError,TypeError,ValueError,KeyError) as exc:
+        raise SystemExit(f"Selection options: {exc}") from exc
+    if getattr(args, "decision_questions", None):
+        config.DECISION_MAX_QUESTIONS = args.decision_questions
 
     log_fh = None
     if args.log_file:

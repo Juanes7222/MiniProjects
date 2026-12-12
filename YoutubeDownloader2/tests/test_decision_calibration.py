@@ -199,14 +199,14 @@ class TestDeterministicShield:
 
     def test_an_exact_title_on_the_topic_channel_is_shielded(self):
         assert dq.deterministic_shield(
-            self._candidate("Alto precio", "Jorge Lozano - Topic"),
+            dict(self._candidate("Alto precio", "Jorge Lozano - Topic"), _validated_channel=True),
             "Jorge Lozano",
             "Alto Precio",
         )
 
     def test_official_audio_decoration_still_matches(self):
         assert dq.deterministic_shield(
-            self._candidate("Alto Precio (Official Audio)", "Jorge Lozano - Topic"),
+            dict(self._candidate("Alto Precio (Official Audio)", "Jorge Lozano - Topic"), _validated_channel=True),
             "Jorge Lozano",
             "Alto Precio",
         )
@@ -252,8 +252,9 @@ class TestDeterministicShield:
         )
         entry = ranked[0][0]
 
-        assert entry["_decision_shielded"] is True
-        assert entry["_decision_eligible"] is True
+        assert entry["_decision_shielded"] is False
+        assert entry["_decision_eligible"] is False
+        assert entry["_decision_failed_gates"]
 
 
 class TestProvenanceSignal:
@@ -376,7 +377,7 @@ class TestFallbackPool:
         entry.update(extra)
         return entry
 
-    def test_an_official_upload_beats_a_never_evaluated_row(self, config, spy_events, tmp_path):
+    def test_a_veto_and_an_unevaluated_row_require_review(self, config, spy_events, tmp_path):
         """The exact failure: 255 (vetoed) lost to 120 (never seen by the model)."""
         import threading
 
@@ -387,7 +388,8 @@ class TestFallbackPool:
         ranked = [(official, 0, {}), (never_seen, 120, {})]
 
         downloader = self._downloader(config, spy_events, ranked)
-        result = type("R", (), {"reason": None, "selection_method": None})()
+        from ytdl_core.result import DownloadResult
+        result = DownloadResult("Jorge Lozano", "Alto Precio")
         best, _r, _s = downloader._search_and_select(
             "Jorge Lozano",
             "Alto Precio",
@@ -400,8 +402,8 @@ class TestFallbackPool:
             None,
         )
 
-        assert best is official, "downloaded the wrong song"
-        assert result.selection_method == "jev-fallback"
+        assert best is None
+        assert result.decision_needs_review
 
     def test_a_hard_reject_is_never_a_fallback(self, config, spy_events, tmp_path):
         """-9999 is the heuristic's word match on 'cover'/'instrumental'."""
@@ -414,7 +416,8 @@ class TestFallbackPool:
         ranked = [(official, 0, {}), (cover, dq.HARD_REJECT_SCORE, {})]
 
         downloader = self._downloader(config, spy_events, ranked)
-        result = type("R", (), {"reason": None, "selection_method": None})()
+        from ytdl_core.result import DownloadResult
+        result = DownloadResult("Jorge Lozano", "Alto Precio")
         best, _r, _s = downloader._search_and_select(
             "Jorge Lozano",
             "Alto Precio",
@@ -428,7 +431,8 @@ class TestFallbackPool:
         )
 
         assert best is not cover
-        assert best is official
+        assert best is None
+        assert result.decision_needs_review
 
     def test_an_eligible_row_still_wins_over_a_vetoed_one(self, config, spy_events, tmp_path):
         import threading
@@ -438,7 +442,8 @@ class TestFallbackPool:
         ranked = [(vetoed, 0, {}), (eligible, 150, {})]
 
         downloader = self._downloader(config, spy_events, ranked)
-        result = type("R", (), {"reason": None, "selection_method": None})()
+        from ytdl_core.result import DownloadResult
+        result = DownloadResult("Jorge Lozano", "Alto Precio")
         best, _r, _s = downloader._search_and_select(
             "Jorge Lozano",
             "Alto Precio",

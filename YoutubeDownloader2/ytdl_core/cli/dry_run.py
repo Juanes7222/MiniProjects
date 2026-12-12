@@ -15,7 +15,7 @@ from rich.console import Console
 from rich.table import Table
 
 from ..config import Config
-from ..search import build_search_query, search_source, select_best_result
+from ..search import search_all_sources, select_best_result
 from ..utils import format_duration
 
 
@@ -60,26 +60,41 @@ def dry_run_table(
         found: Optional[dict] = None
         src_used: Optional[str] = None
 
-        for source in args.sources:
-            raw = search_source(build_search_query(artist, song, source), source, opts)
-            if raw:
-                found, _ = select_best_result(
-                    results=raw,
-                    artist=artist,
-                    song=song,
-                    mb_duration_seconds=None,
-                    config=config,
-                    console=None,
-                    console_lock=None,
-                    min_duration=args.min_duration,
-                    max_duration=args.max_duration,
-                    score_threshold=threshold,
-                )
-                if found:
-                    src_used = source
-                    break
-
+        raw = search_all_sources(
+            artist,
+            song,
+            args.sources,
+            {**opts, "config": config},
+            config=config,
+            cache=not getattr(args, "no_cache", False),
+        )
+        found, _ = select_best_result(
+            raw,
+            artist,
+            song,
+            None,
+            config,
+            None,
+            None,
+            args.min_duration,
+            args.max_duration,
+            threshold,
+        )
+        if found and (found.get("_edition_risk") or found.get("_language_required")):
+            tbl.add_row(
+                artist,
+                song,
+                found.get("_source", "--"),
+                "[yellow]Review edition[/yellow]",
+                found.get("channel", "--"),
+                "--",
+                "--",
+                "--",
+                fp_label,
+            )
+            continue
         if found:
+            src_used = found.get("_source")
             dur = int(found.get("duration") or 0)
             sc = found.get("_composite_score", 0)
             bd = found.get("_score_breakdown", {})

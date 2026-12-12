@@ -4,7 +4,6 @@ orchestration, candidate scoring heuristic, and selection logic."""
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any, Optional
 from urllib.parse import quote_plus
@@ -14,6 +13,7 @@ from rapidfuzz import fuzz
 
 from .cache import caches
 from .config import Config
+from .matching import compatible_title, credit_match, media_id, platform, rule_key
 from .ratelimit import limiters
 from .scorer import rank_results, score_youtube_result  # noqa: F401 — re-exported
 from .utils import normalize_title, strip_featuring
@@ -23,6 +23,12 @@ if TYPE_CHECKING:
     from rich.console import Console
 
     from .channels import ChannelTrust
+
+
+def _failed(opts):
+    event = opts.get("_search_error")
+    if event is not None:
+        event.set()
 
 
 def build_search_query(artist: str, song: str, source: str) -> str:
@@ -72,11 +78,13 @@ def search_ytmusic_official(artist: str, song: str, opts: dict) -> list[dict]:
         # Fall back to video catalog when the songs index returns fewer hits than expected.
         if len(search_results) < max_r:
             try:
+                _pace_source("ytmusic_api", opts.get("config"))
                 video_results = ytmusic.search(query, filter="videos", limit=max_r)
                 search_results = search_results + video_results
             except Exception:
-                pass
+                _failed(opts)
     except Exception:
+        _failed(opts)
         return []
 
     structured_results = []
@@ -85,7 +93,7 @@ def search_ytmusic_official(artist: str, song: str, opts: dict) -> list[dict]:
         if not video_id:
             continue
 
-        artists = [a.get("name", "") for a in track.get("artists", []) if a.get("name")]
+        artists = [a.get("name", "") for a in (track.get("artists") or []) if a.get("name")]
         channel_name = artists[0] if artists else "YouTube Music"
 
         structured_results.append(
@@ -101,6 +109,10 @@ def search_ytmusic_official(artist: str, song: str, opts: dict) -> list[dict]:
                 "thumbnail": track.get("thumbnails", [{}])[0].get("url")
                 if track.get("thumbnails")
                 else None,
+                "album": (track.get("album") or {}).get("name"),
+                "album_id": (track.get("album") or {}).get("id"),
+                "artist_ids": [a["id"] for a in track.get("artists") or [] if a.get("id")],
+                "year": track.get("year"),
                 "view_count": 0,
                 "_source": "ytmusic_api",
             }
@@ -119,9 +131,7 @@ def _pace_source(source: str, config: Optional[Config] = None) -> None:
     """
     cfg = config or Config()
     if source == "youtube":
-        limiters.bucket(
-            "youtube", cfg.YOUTUBE_RATE_PER_SECOND, burst=cfg.YOUTUBE_BURST
-        ).acquire()
+        limiters.bucket("youtube", cfg.YOUTUBE_RATE_PER_SECOND, burst=cfg.YOUTUBE_BURST).acquire()
     else:
         # Other providers get a shared, generous budget keyed by name, so a
         # second platform cannot be flooded by the first one's fan-out.
@@ -170,7 +180,7 @@ def search_source(query: str, source: str, opts: dict) -> list[dict]:
             if info and "entries" in info:
                 return [e for e in info.get("entries", []) if e is not None]
     except Exception:
-        pass
+        _failed(opts)
     return []
 
 
@@ -272,61 +282,51 @@ def search_with_variants(
     per_query_limit = max(min_per_query, -(-max_results // max(1, len(query_list))))
     variant_options = {**opts, "max_results": per_query_limit}
 
-    if len(query_list) <= 1:
-        return _collect_variants(
-            [lambda: search_source(query_list[0], source, variant_options)],
-            source,
-            hard_cap,
-        )
-
-    fanout = max(1, int(opts.get("variant_fanout", 3)))
-    owned: Optional[ThreadPoolExecutor] = None
-    pool = executor
-    if pool is None and fanout > 1:
-        owned = ThreadPoolExecutor(
-            max_workers=min(len(query_list), fanout), thread_name_prefix="ytdl-search-variant"
-        )
-        pool = owned
-
+    owned = None
+    if executor is None and len(query_list) > 1 and opts.get("variant_fanout", 3) > 1:
+        owned = ThreadPoolExecutor(max_workers=min(len(query_list), opts.get("variant_fanout", 3)))
+    pool = executor or owned
     try:
-        if pool is None:
-            calls = [(lambda q=q: search_source(q, source, variant_options)) for q in query_list]
-            return _collect_variants(calls, source, hard_cap)
-        futures = [
-            pool.submit(search_source, query, source, variant_options) for query in query_list
-        ]
-        # Collected in submission order, not completion order -- see the docstring.
-        return _collect_variants([f.result for f in futures], source, hard_cap)
+        calls = (
+            [pool.submit(search_source, q, source, variant_options).result for q in query_list]
+            if pool
+            else [lambda q=q: search_source(q, source, variant_options) for q in query_list]
+        )
+        batches = []
+        for call in calls:
+            try:
+                batches.append(call())
+            except Exception:
+                _failed(opts)
+                batches.append([])
+        return fuse_queries(query_list, batches, source, hard_cap, opts.get("rrf_k", 30))
     finally:
-        if owned is not None:
-            owned.shutdown(wait=True)
+        if owned:
+            owned.shutdown()
 
 
-def _collect_variants(
-    fetch_calls: Sequence[Callable[..., list[dict]]],
-    source: str,
-    hard_cap: int,
-) -> list[dict]:
-    """Run each fetch, de-duplicate by id, and stop at the fetch budget."""
-    seen_ids: set[str] = set()
-    all_results: list[dict] = []
-
-    for fetch in fetch_calls:
-        try:
-            results = fetch()
-        except Exception:
-            results = []
-        for result in results:
-            video_id = result.get("id") or result.get("url")
-            if video_id and video_id in seen_ids:
-                continue
-            if video_id:
-                seen_ids.add(video_id)
-            all_results.append(result)
-        if len(all_results) >= hard_cap:
-            break
-
-    return all_results[:hard_cap]
+def fuse_queries(queries, batches, source, cap, k=30):
+    """Reserve the top hit per query, then fill by reciprocal rank fusion."""
+    rows: dict[str, dict] = {}
+    heads = []
+    votes: dict[str, dict] = {}
+    for query, batch in zip(queries, batches, strict=True):
+        family = normalize_title(query)
+        for rank, item in enumerate(batch, 1):
+            key = media_id(item) or f"anonymous-{len(rows)}"
+            if rank == 1 and key not in heads:
+                heads.append(key)
+            row = rows.setdefault(key, {**item, "_source": source, "_hits": []})
+            row["_hits"].append({"source": source, "query": query, "rank": rank})
+            scores = votes.setdefault(key, {})
+            scores[family] = max(scores.get(family, 0), 1 / (max(1, k) + rank))
+    for key, row in rows.items():
+        row["_rrf"] = sum(votes[key].values())
+    if len(rows) <= cap:
+        return list(rows.values())
+    order = sorted(rows, key=lambda key: rows[key]["_rrf"], reverse=True)
+    keep = list(dict.fromkeys(heads + order))[:cap]
+    return [rows[key] for key in keep]
 
 
 def search_channel_tabs(
@@ -377,6 +377,7 @@ def search_channel_tabs(
         if not base:
             continue
         target = f"{base}/search?query={quote_plus(song)}"
+        _pace_source("youtube", opts.get("config"))
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info: Any = ydl.extract_info(target, download=False)
@@ -393,6 +394,7 @@ def search_channel_tabs(
                     entry["_source"] = "channel"
                     results.append(entry)
         except Exception:
+            _failed(opts)
             continue
     return results
 
@@ -413,7 +415,7 @@ def search_ytmusic_album(artist: str, song: str, album: str, opts: dict) -> list
         opts: Unused; kept for signature symmetry with the other sources.
 
     Returns:
-        A list of candidate dictionaries (``_source="itunes"``).
+        Validated YouTube Music album candidates.
     """
     if not album:
         return []
@@ -421,8 +423,10 @@ def search_ytmusic_album(artist: str, song: str, album: str, opts: dict) -> list
         from ytmusicapi import YTMusic
 
         ytmusic = YTMusic()
+        _pace_source("ytmusic_api", opts.get("config"))
         albums = ytmusic.search(f"{album} {artist}", filter="albums", limit=3)
     except Exception:
+        _failed(opts)
         return []
 
     target = normalize_title(strip_featuring(song))
@@ -433,17 +437,35 @@ def search_ytmusic_album(artist: str, song: str, album: str, opts: dict) -> list
         if not browse_id:
             continue
         try:
-            details = ytmusic.get_album(browse_id)
+            _pace_source("ytmusic_api", opts.get("config"))
+            details = ytmusic.get_album(browse_id) or {}
+            release = details.get("title") or album_result.get("title")
+            if release and not compatible_title(album, release):
+                continue
         except Exception:
+            _failed(opts)
             continue
         for track in (details or {}).get("tracks") or []:
             title = track.get("title") or ""
             if not title:
                 continue
-            ratio = fuzz.token_set_ratio(target, normalize_title(strip_featuring(title)))
+            credits = (
+                track.get("artists") or details.get("artists") or album_result.get("artists") or []
+            )
+            if not compatible_title(song, title) or not any(
+                credit_match(artist, a.get("name", "")) for a in credits
+            ):
+                continue
+            ratio = fuzz.ratio(target, normalize_title(strip_featuring(title)))
             if ratio > best_ratio and track.get("videoId"):
                 best_ratio = ratio
-                best_entry = track
+                best_entry = {
+                    **track,
+                    "artists": credits,
+                    "album": release,
+                    "album_id": browse_id,
+                    "year": details.get("year") or album_result.get("year"),
+                }
 
     if best_entry is None or best_ratio < 85:
         return []
@@ -462,49 +484,43 @@ def search_ytmusic_album(artist: str, song: str, album: str, opts: dict) -> list
             "artists": artists,
             "duration": best_entry.get("duration_seconds") or 0,
             "view_count": 0,
-            "_source": "itunes",
+            "album": best_entry["album"],
+            "album_id": best_entry["album_id"],
+            "year": best_entry["year"],
+            "artist_ids": [a["id"] for a in best_entry["artists"] if a.get("id")],
+            "_source": "ytmusic_album",
         }
     ]
 
 
 def _dedup_results(results: list[dict]) -> list[dict]:
-    """
-    Deduplicates candidates by ID, merging repeated entries into a source count.
-
-    When the same video ID appears from multiple sources, the first occurrence
-    is kept and its ``_source_count`` is incremented. If a later occurrence
-    comes from ``ytmusic_api``, the stored entry is promoted to that source so
-    the scorer applies the API fast-path regardless of which source resolved first.
-    The ``artists`` list from the API entry is also merged in, since yt_dlp
-    scraping does not populate that field.
-    """
-    seen_ids: dict[str, int] = {}  # id -> index in deduped
-    deduped: list[dict] = []
-    sig_set: set = set()
-
-    for r in results:
-        vid = r.get("id") or r.get("url")
-        if vid:
-            if vid in seen_ids:
-                existing = deduped[seen_ids[vid]]
-                existing["_source_count"] = existing.get("_source_count", 1) + 1
-                # Promote to ytmusic_api source and merge artist metadata if available.
-                if r.get("_source") == "ytmusic_api":
-                    existing["_source"] = "ytmusic_api"
-                    if r.get("artists"):
-                        existing["artists"] = r["artists"]
-                continue
-            seen_ids[vid] = len(deduped)
-
-        sig = (r.get("title"), r.get("channel"), r.get("duration"))
-        if sig in sig_set:
-            continue
-        sig_set.add(sig)
-        entry = dict(r)
-        entry.setdefault("_source_count", 1)
-        deduped.append(entry)
-
-    return deduped
+    """Keep distinct recordings, combining observations of the same platform ID."""
+    rows: dict[tuple[str, str], dict] = {}
+    for item in results:
+        source = item.get("_source", "youtube")
+        key = platform(item), media_id(item) or f"anonymous-{len(rows)}"
+        row = rows.setdefault(key, {**item, "_sources": [], "_hits": []})
+        if source not in row["_sources"]:
+            row["_sources"].append(source)
+        row["_source_count"] = len(row["_sources"])
+        row["_hits"].extend(item.get("_hits") or [])
+        if source in {"ytmusic_api", "ytmusic_album"}:
+            if row.get("_source") != "ytmusic_album":
+                row["_source"] = source
+            for field in ("artists", "album", "album_id", "year", "artist_ids", "duration"):
+                if item.get(field):
+                    row[field] = item[field]
+        for field in (
+            "channel",
+            "channel_url",
+            "channel_id",
+            "description",
+            "duration",
+            "language",
+        ):
+            if not row.get(field) and item.get(field):
+                row[field] = item[field]
+    return list(rows.values())
 
 
 def search_all_sources(
@@ -524,7 +540,7 @@ def search_all_sources(
     Injects, in addition to the requested sources:
 
     - the official YouTube Music API catalog (when YouTube is requested);
-    - the iTunes catalogue lookup, resolved from the MusicBrainz recording ID,
+    - the YouTube Music album lookup, resolved from the reference title,
       which returns the label's own upload without any keyword search;
     - a channel-scoped search of channels that previously delivered this artist.
 
@@ -544,6 +560,9 @@ def search_all_sources(
         A unified, deduplicated list of candidate dictionaries.
     """
     cfg = config or Config()
+    rule = cfg.SELECTION_RULES.get(rule_key(artist, song), {})
+    error = threading.Event()
+    opts = {**opts, "_search_error": error, "rrf_k": cfg.SEARCH_RRF_K}
     all_results = []
     active_sources = list(sources)
     if "youtube" in active_sources and "ytmusic_api" not in active_sources:
@@ -555,6 +574,7 @@ def search_all_sources(
         canonical_song = mb_data.get("title") or None
         catalog_album = mb_data.get("album") or None
 
+    catalog_album = rule.get("album") or catalog_album
     known_channels: list[dict] = []
     if channel_trust is not None and "youtube" in active_sources:
         known_channels = list(
@@ -564,7 +584,12 @@ def search_all_sources(
     store = caches.get("search")
     if cache and store.enabled:
         key = store.make_key(
-            "all",
+            "rrf-v4",
+            rule,
+            cfg.SEARCH_RRF_K,
+            opts.get("min_fetch_per_query"),
+            opts.get("fetch_multiplier"),
+            opts.get("expanded"),
             artist.lower(),
             song.lower(),
             sorted(active_sources),
@@ -590,10 +615,8 @@ def search_all_sources(
         # Only pass ``executor`` when the pipeline actually supplied one, so a
         # caller (or a test double) with the historical four-argument signature
         # keeps working unchanged.
-        extra = {"executor": executor} if executor is not None else {}
-        return search_with_variants(
-            artist, song, src, variant_opts, queries=queries, **extra
-        )
+        extra = {"executor": executor} if executor is not None and src == "youtube" else {}
+        return search_with_variants(artist, song, src, variant_opts, queries=queries, **extra)
 
     owned: Optional[ThreadPoolExecutor] = None
     pool = executor
@@ -609,18 +632,32 @@ def search_all_sources(
             if src == "ytmusic_api":
                 futures.append((src, pool.submit(search_ytmusic_official, artist, song, opts)))
             else:
-                futures.append((src, pool.submit(_run_variant_scrape, src)))
+                # The caller coordinates the shared pool. Only leaf requests run in it.
+                if executor is None or src != "youtube":
+                    futures.append((src, pool.submit(_run_variant_scrape, src)))
+                else:
+                    futures.append((src, Future()))
 
         if "youtube" in active_sources and catalog_album:
             futures.append(
                 (
-                    "itunes",
+                    "ytmusic_album",
                     pool.submit(search_ytmusic_album, artist, song, catalog_album, opts),
                 )
             )
 
         if known_channels:
-            futures.append(("channel", pool.submit(search_channel_tabs, song, known_channels, opts)))
+            futures.append(
+                ("channel", pool.submit(search_channel_tabs, song, known_channels, opts))
+            )
+
+        if executor is not None:
+            for source, task in futures:
+                if source == "youtube":
+                    try:
+                        task.set_result(_run_variant_scrape(source))
+                    except Exception as exc:
+                        task.set_exception(exc)
 
         # Collected in submission order, not completion order.
         #
@@ -637,17 +674,77 @@ def search_all_sources(
             try:
                 source_results = future.result()
             except Exception:
+                error.set()
                 continue
-            for result in source_results:
+            for pos, result in enumerate(source_results, 1):
+                result = dict(result)
                 result.setdefault("_source", source)
-            all_results.extend(source_results)
+                result.setdefault("_hits", [{"source": source, "query": song, "rank": pos}])
+                all_results.append(result)
     finally:
         if owned is not None:
             owned.shutdown(wait=True)
 
     deduped = _dedup_results(all_results)
+    if "youtube" in active_sources:
+        pinned = rule.get("youtube_id")
+        if pinned and not any(media_id(r) == pinned and platform(r) == "youtube" for r in deduped):
+            # Resolve the preferred upload even when keyword search omitted it.
+            try:
+                _pace_source("youtube", cfg)
+                scan = {
+                    "quiet": True,
+                    "skip_download": True,
+                    "noplaylist": True,
+                    "no_warnings": True,
+                }
+                apply_request_shaping(scan, cfg, for_scan=True)
+                with yt_dlp.YoutubeDL(scan) as ydl:
+                    video = ydl.extract_info(
+                        f"https://www.youtube.com/watch?v={pinned}", download=False
+                    )
+                if video and video.get("id") == pinned:
+                    entry = {
+                        k: video.get(k)
+                        for k in (
+                            "id",
+                            "title",
+                            "duration",
+                            "webpage_url",
+                            "channel",
+                            "channel_id",
+                            "channel_url",
+                        )
+                    }
+                    deduped.insert(0, {**entry, "_source": "youtube"})
+            except Exception:
+                error.set()
+        # A second pass is only useful if there is a conflict, low recall or a near tie.
+        if not pinned and not error.is_set() and not opts.get("expanded"):
+            preliminary = rank_results(
+                deduped, artist, song, None, cfg, channel_trust=channel_trust
+            )
+            viable = [r for r, score, _ in preliminary if score >= cfg.SCORE_THRESHOLD_REJECT]
+            if not viable or (
+                not viable[0].get("_confirmed") and (viable[0].get("_fp_risk") or len(viable) < 2)
+            ):
+                extra = [
+                    f'"{song}" "{artist}"',
+                    f"{song} {artist} {catalog_album or 'audio oficial'}",
+                ]
+                if canonical_song and canonical_song != song:
+                    extra.extend(build_query_variants(artist, song, "youtube", canonical_song)[3:])
+                more = search_with_variants(
+                    artist,
+                    song,
+                    "youtube",
+                    variant_opts,
+                    queries=extra,
+                    **({"executor": executor} if executor is not None else {}),
+                )
+                deduped = _dedup_results(all_results + more)
 
-    if cache and store.enabled:
+    if cache and store.enabled and not error.is_set():
         negative = not deduped
         store.put_json(
             key,

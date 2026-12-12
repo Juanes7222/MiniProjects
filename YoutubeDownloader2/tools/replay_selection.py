@@ -1,0 +1,147 @@
+"""Replay captured pools or retrieve live metadata for the eleven reviewed songs."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+import time
+from pathlib import Path
+
+from ytdl_core.config import Config
+from ytdl_core.decider import DeciderClassifier
+from ytdl_core.matching import load_rules, media_id, rule_key
+from ytdl_core.scorer import rank_results
+from ytdl_core.search import search_all_sources
+
+CASES = Path(__file__).resolve().parents[1] / "tests" / "selection_cases.json"
+FIELDS = "id title channel channel_id channel_url artists artist_ids album year duration language description view_count _source _source_count _hits _rrf".split()
+
+
+def evaluate(case, client, cfg, reverse=False):
+    artist, song = case["artist"], case["song"]
+    rule = cfg.SELECTION_RULES.get(rule_key(artist, song), {})
+    raw = case["pool"]
+    if reverse:
+        raw = raw[::-1]
+    previous = rank_results([case["previous"]], artist, song, None, cfg)
+    previous_reason = None
+    if not previous:
+        previous_reason = "duration"
+    else:
+        old, points, signals = previous[0]
+        previous_reason = old.get("_review_reason")
+        if not previous_reason and points < cfg.SCORE_THRESHOLD_REJECT:
+            previous_reason = next(
+                (name for name in signals if name.startswith("hard_reject")), "low_score"
+            )
+    start = time.monotonic()
+    ranked = rank_results(raw, artist, song, None, cfg)
+    valid = [row for row, score, _ in ranked if score >= cfg.SCORE_THRESHOLD_REJECT]
+    ids = [media_id(row) for row in valid]
+    best = valid[0] if valid else None
+    if client and best and not best.get("_confirmed"):
+        best, ranked = client.select(artist, song, [r for r, _, _ in ranked], rule)
+    if best and (best.get("_edition_risk") or best.get("_language_required")):
+        best = None
+    elapsed = time.monotonic() - start
+    return {
+        "artist": artist,
+        "song": song,
+        "pool": len(raw),
+        "eligible": len(valid),
+        "previous": case["previous"]["id"],
+        "previous_filter_reason": previous_reason,
+        "heuristic": ids[0] if ids else None,
+        "selected": media_id(best or {}) or None,
+        "title": best and best["title"],
+        "expected": case.get("expected"),
+        "top20": ids[:20],
+        "elapsed_ms": round(elapsed * 1000, 1),
+        "evaluations": [
+            {
+                "id": media_id(row),
+                "gates": row.get("_decision_failed_gates"),
+                "score": row.get("_decision_score"),
+                "choice": row.get("_decision_choice_probability"),
+            }
+            for row, _, _ in ranked
+            if row.get("_decision_evaluated")
+        ],
+    }
+
+
+def metrics(rows):
+    labelled = [r for r in rows if r["expected"] is not None]
+    positive = [r for r in labelled if r["expected"]]
+    auto = [r for r in labelled if r["selected"]]
+
+    def rate(data, fn):
+        return sum(fn(r) for r in data) / len(data) if data else None
+
+    times = [r["elapsed_ms"] for r in rows]
+    return {
+        "n": len(rows),
+        "labelled": len(labelled),
+        "review": rate(rows, lambda r: not r["selected"]),
+        "recall@4": rate(positive, lambda r: bool(set(r["top20"][:4]) & set(r["expected"]))),
+        "recall@20": rate(positive, lambda r: bool(set(r["top20"]) & set(r["expected"]))),
+        "top1": rate(positive, lambda r: r["selected"] in r["expected"]),
+        "false_accept_rate": rate(auto, lambda r: r["selected"] not in r["expected"]),
+        "median_ms": statistics.median(times) if times else None,
+        "p95_ms": sorted(times)[max(0, (len(times) * 95 + 99) // 100 - 1)] if times else None,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, default=CASES)
+    parser.add_argument("--capture", type=Path)
+    parser.add_argument("--decider-url")
+    parser.add_argument("--selection-rules", type=Path)
+    parser.add_argument("--reverse", action="store_true")
+    parser.add_argument("--rrf-k", type=int, default=30)
+    args = parser.parse_args()
+    cfg = Config(SEARCH_RRF_K=args.rrf_k)
+    if args.selection_rules:
+        cfg.SELECTION_RULES = load_rules(args.selection_rules)
+    cases = json.loads(args.input.read_text(encoding="utf8"))
+    client = (
+        DeciderClassifier(
+            url=args.decider_url,
+            threshold=cfg.DECISION_DEFAULT_THRESHOLD,
+            max_candidates=cfg.DECISION_MAX_CANDIDATES,
+        )
+        if args.decider_url
+        else None
+    )
+    rows = []
+    try:
+        for c in cases:
+            if "pool" not in c:
+                start = time.monotonic()
+                raw = search_all_sources(
+                    c["artist"],
+                    c["song"],
+                    ["youtube"],
+                    {"config": cfg, "max_results": cfg.DEFAULT_MAX_RESULTS},
+                    config=cfg,
+                    cache=False,
+                )
+                c["search_ms"] = round((time.monotonic() - start) * 1000, 1)
+                c["pool"] = [{k: r[k] for k in FIELDS if k in r} for r in raw]
+            row = evaluate(c, client, cfg, args.reverse)
+            row["search_ms"] = c.get("search_ms")
+            rows.append(row)
+        if args.capture:
+            args.capture.write_text(
+                json.dumps(cases, ensure_ascii=False, indent=2), encoding="utf8"
+            )
+        print(json.dumps({"summary": metrics(rows), "results": rows}, ensure_ascii=False, indent=2))
+    finally:
+        if client:
+            client.close()
+
+
+if __name__ == "__main__":
+    main()

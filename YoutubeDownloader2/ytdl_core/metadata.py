@@ -45,6 +45,7 @@ from mutagen.oggvorbis import OggVorbis
 from rapidfuzz import fuzz
 
 from .cache import caches
+from .matching import compatible_title, credit_match
 from .config import Config
 from .ratelimit import limiters
 from .utils import normalize_title, strip_featuring
@@ -430,7 +431,9 @@ class CatalogContext:
         best: Optional[dict] = None
         best_ratio = 0.0
         for track in release.get("tracks") or []:
-            ratio = fuzz.token_set_ratio(target, normalize_title(strip_featuring(track["title"])))
+            if not compatible_title(song, track["title"]) or not credit_match(artist, track.get("artist") or artist):
+                continue
+            ratio = fuzz.ratio(target, normalize_title(strip_featuring(track["title"])))
             if ratio > best_ratio:
                 best_ratio = ratio
                 best = track
@@ -538,7 +541,7 @@ def _fetch_itunes_uncached(artist: str, song: str, timeout: float = 8.0) -> Opti
         title = track.get("trackName") or ""
         if not title:
             continue
-        if fuzz.token_set_ratio(target, normalize_title(strip_featuring(title))) < 85:
+        if not compatible_title(target, title) or not credit_match(artist, track.get("artistName") or ""):
             continue
         track_time = track.get("trackTimeMillis")
         return {

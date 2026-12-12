@@ -17,7 +17,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import yt_dlp
 from rapidfuzz import fuzz
@@ -42,6 +42,7 @@ from .fingerprint import (
 from .decider import DeciderClassifier
 from .jev import JevClassifier, JevEvaluationError
 from .kev import KevClassifier
+from .matching import compatible_title, credit_match, media_id, platform, rule_key
 from .metadata import CatalogContext, fetch_itunes_reference, fetch_musicbrainz
 from .pipeline import StagePipeline
 from .post_checks import check_duration, check_silence, embed_and_verify
@@ -104,7 +105,7 @@ def _build_decision_classifier(
     supplied = provided.get(provider)
     if supplied is not None:
         return supplied
-    shared = {
+    shared: dict[str, Any] = {
         "threshold": threshold,
         "gate_floor": gate_floor,
         "gate_floors": gate_floors,
@@ -149,6 +150,7 @@ class _SongJob:
     artist_counts: dict
 
     result: DownloadResult = field(init=False)
+    queued_at: float = field(default_factory=time.monotonic)
     key: str = field(init=False)
     safe_a: str = field(init=False)
     safe_s: str = field(init=False)
@@ -462,8 +464,7 @@ class MusicDownloader:
                 matched = normalize_title(strip_featuring(ref_artist))
                 if (
                     matched
-                    and fuzz.token_set_ratio(query, matched)
-                    < self.config.MB_REFERENCE_MIN_ARTIST_MATCH
+                    and not credit_match(query, matched)
                 ):
                     warnings.append(
                         f"{source}: '{ref_title or song}' is credited to {ref_artist}, "
@@ -477,8 +478,7 @@ class MusicDownloader:
                 matched_song = normalize_title(strip_featuring(ref_title))
                 if (
                     matched_song
-                    and fuzz.token_set_ratio(query_song, matched_song)
-                    < self.config.MB_REFERENCE_MIN_TITLE_MATCH
+                    and not compatible_title(query_song, matched_song)
                 ):
                     continue
 
@@ -487,7 +487,7 @@ class MusicDownloader:
                     {
                         "title": ref_title,
                         "artist": ref_artist,
-                        "album": payload.get("album") or payload.get("album"),
+                        "album": payload.get("album"),
                         "duration": int(duration),
                         "source": source,
                     },
@@ -538,14 +538,20 @@ class MusicDownloader:
 
     def _run_stage(self, job: "_SongJob", stage: str) -> bool:
         """Run one stage. False means the song's fate is settled here."""
-        if stage == "search":
-            return self._stage_select(job)
-        if stage == "verify":
-            return self._stage_verify(job)
-        if stage == "download":
-            return self._stage_fetch(job)
-        self._stage_finalize(job)
-        return False
+        start = time.monotonic()
+        job.result.queue_ms[stage] = round((start-job.queued_at)*1000, 2)
+        try:
+            if stage == "search":
+                return self._stage_select(job)
+            if stage == "verify":
+                return self._stage_verify(job)
+            if stage == "download":
+                return self._stage_fetch(job)
+            self._stage_finalize(job)
+            return False
+        finally:
+            job.queued_at = time.monotonic()
+            job.result.stage_ms[stage] = round((job.queued_at-start)*1000, 2)
 
     def download_batch(
         self,
@@ -699,6 +705,10 @@ class MusicDownloader:
         elapsed = time.monotonic() - start
         # Deterministic order, regardless of which stage happened to finish first.
         ordered = [slots.get(job.key, job.result) for job in jobs]
+        for name in ("search","verify","download","post"):
+            delays = sorted(r.stage_ms[name] for r in ordered if name in r.stage_ms)
+            if delays:
+                self.events.on_info(f"{name} (ms) p50={delays[(len(delays)-1)//2]:.1f} p95={delays[(95*len(delays)+99)//100-1]:.1f}")
         self.events.on_session_complete(ordered, elapsed)
         if report_formats:
             export_report([r.to_dict() for r in ordered], output_dir, report_formats)
@@ -1019,13 +1029,9 @@ class MusicDownloader:
             seen_lock=seen_lock,
             artist_counts=artist_counts,
         )
-        if not self._stage_select(job):
-            return job.result
-        if not self._stage_verify(job):
-            return job.result
-        if not self._stage_fetch(job):
-            return job.result
-        self._stage_finalize(job)
+        for stage in ("search","verify","download","post"):
+            if not self._run_stage(job,stage):
+                break
         return job.result
 
     # -- stage 1: catalogue reference, search, rank, decide -------------------
@@ -1077,6 +1083,9 @@ class MusicDownloader:
             apply_delay(self.delay[0], self.delay[1])
 
         job.mb = self._resolve_catalog(artist, song)
+        if job.mb and ((job.mb.get("artist") and not credit_match(artist,job.mb["artist"])) or
+                       (job.mb.get("title") and not compatible_title(song,job.mb["title"]))):
+            job.mb = None
         if self.musicbrainz:
             self.events.on_musicbrainz_result(artist, song, bool(job.mb), job.mb or {})
 
@@ -1098,7 +1107,9 @@ class MusicDownloader:
 
         job.url = best.get("webpage_url") or best.get("url", "")
         job.dur_s = int(best.get("duration") or 0)
+        result.decision_provider = self.decision_provider
         result.source = src
+        result.initial_candidate_id = result.final_candidate_id = media_id(best)
         result.url = job.url
         result.matched_title = best.get("title") or ""
         result.fuzzy_score = int(
@@ -1160,17 +1171,26 @@ class MusicDownloader:
             else "low",
             fp_label,
         )
+        if fp_ok:
+            result.decision_needs_review = self._needs_review(result)
+            verdict = self._fingerprint_cache.get(result.url or job.url,artist,song)
+            if verdict:
+                result.recording_id = verdict.recording_id
         result.fingerprint_verified = fp_ok
         result.fingerprint_confidence = fp_conf
         result.fingerprint_matched_title = fp_title
         result.fingerprint_label = fp_label
-        if self.require_fingerprint and not fp_ok:
+        conflict = fp_conf >= self.config.FINGERPRINT_MIN_CONFIDENCE and not fp_ok
+        if (self.require_fingerprint or conflict or (best or {}).get("_edition_risk")) and not fp_ok:
             self.events.on_warn(
                 f"Strict fingerprint: cannot confirm {artist} -- {song} "
                 f"({fp_label or 'no match'}). Download blocked."
             )
             result.status = "failed"
             result.reason = "Fingerprint did not confirm the song"
+            if conflict or (best or {}).get("_edition_risk"):
+                result.decision_needs_review = True
+                result.reason = "Unresolved edition; review required"
             self._persist(
                 job.state,
                 job.state_lock,
@@ -1274,6 +1294,30 @@ class MusicDownloader:
             channel_url=channel_url_for(best),
         )
 
+    def _language_matches(self, entry, url, output_dir):
+        language = entry.get("_language_required")
+        if not language:
+            return True
+        if not self.config.LANGUAGE_MODEL:
+            return False
+        from .language import inspect_language
+        partial = None
+        try:
+            with self._fp_semaphore:
+                partial = download_partial(url, output_dir, self.events, self.cookies_browser,
+                                           self.cookies_file, self.proxy, self.config)
+                if partial is None:
+                    return False
+                detected, votes = inspect_language(partial,self.config.LANGUAGE_MODEL)
+                entry["_language_votes"]=votes
+                return detected == language.split("-")[0]
+        except Exception as exc:
+            self.events.on_warn(f"Language check unavailable: {exc}")
+            return False
+        finally:
+            if partial:
+                partial.unlink(missing_ok=True)
+
     def _download_with_fallback(
         self,
         ranked,
@@ -1318,6 +1362,10 @@ class MusicDownloader:
             if index > 0 and not self._accepts_alternate(entry):
                 continue
             tried.add(entry_url)
+            if not self._language_matches(entry,entry_url,output_dir):
+                last_error = "Requested language not confirmed; review required"
+                result.decision_needs_review = True
+                continue
 
             fingerprint = None
             if index > 0:
@@ -1332,7 +1380,7 @@ class MusicDownloader:
                 fingerprint = self._fingerprint_check(
                     artist, song, entry_url, output_dir, entry, [], attempt
                 )
-                if self.require_fingerprint and not fingerprint[0]:
+                if (self.require_fingerprint or entry.get("_edition_risk") or fingerprint[1] >= self.config.FINGERPRINT_MIN_CONFIDENCE) and not fingerprint[0]:
                     unverified_alternate = True
                     continue
                 if stop_event.is_set():
@@ -1367,6 +1415,8 @@ class MusicDownloader:
                         result.fingerprint_matched_title,
                         label,
                     ) = fingerprint
+                    cached = self._fingerprint_cache.get(entry_url, artist, song)
+                    result.recording_id = cached.recording_id if cached else None
                     result.fingerprint_label = f"{label or 'no match'} (alternate candidate)"
                 return dl_file, "", (entry if index > 0 else None)
             last_error = err
@@ -1377,6 +1427,8 @@ class MusicDownloader:
 
     def _accepts_alternate(self, entry: dict) -> bool:
         """Apply the active selection policy to the replacement's own verdict."""
+        if entry.get("_review_reason") or entry.get("_decision_failed_gates"):
+            return False
         if self.decision_classifier is not None:
             return (
                 entry.get("_decision_evaluated") is True
@@ -1415,10 +1467,23 @@ class MusicDownloader:
         for message in reference_warnings:
             self.events.on_warn(message)
         mb_duration = reference["duration"] if reference else None
-        if reference and reference.get("album") and isinstance(mb_data, dict):
-            # Prefer the album the reference actually came from: it seeds the
-            # exact catalogue tracklist lookup.
-            mb_data = {**mb_data, "album": reference["album"]}
+        rule = self.config.SELECTION_RULES.get(rule_key(artist, song), {})
+        if reference and reference["source"] == "iTunes":
+            mb_data = {
+                "title": reference["title"],
+                "artist": reference["artist"],
+                "album": reference["album"],
+            }
+        elif mb_data and (
+            (mb_data.get("artist") and not credit_match(artist, mb_data["artist"]))
+            or (mb_data.get("title") and not compatible_title(song, mb_data["title"]))
+        ):
+            mb_data = None
+        if rule:
+            mb_data = {
+                **(mb_data or {}),
+                **{k: rule[k] for k in ("album", "language") if rule.get(k)},
+            }
         best, ranked, src = None, [], None
         if stop_event.is_set():
             result.status = "skipped"
@@ -1453,6 +1518,9 @@ class MusicDownloader:
             has_con = hasattr(self.events, "confirm_fn") and callable(self.events.confirm_fn)
             if not ranked:
                 self.events.on_search_failed(artist, song, self.sources)
+            elif found and found.get("_confirmed"):
+                result.selection_method = "user-confirmed"
+                self.events.on_candidates_scored(artist, song, ranked)
             elif self.decision_classifier is not None:
                 decision_best = None
                 decision_ranked = None
@@ -1480,118 +1548,52 @@ class MusicDownloader:
                 if decision_ranked:
                     ranked = decision_ranked
                 result.selection_method = self.decision_provider
-                self._log_decision_calibration(artist, song, ranked, decision_best)
                 self.events.on_candidates_scored(artist, song, ranked)
 
-                if decision_best is None and self.decision_provider == "decider":
+                backup = next(
+                    (
+                        entry
+                        for entry, _, _ in ranked
+                        if entry.get("_decision_eligible", True)
+                        and not entry.get("_decision_failed_gates")
+                        and not entry.get("_review_reason")
+                        and not entry.get("_edition_risk")
+                        and entry.get("_decision_stable", True)
+                        and entry.get("_decision_evaluated") is not False
+                        and entry.get("_heuristic_score", entry.get("_composite_score", 0))
+                        >= max(self.score_threshold, self.config.SCORE_THRESHOLD_SKIP_FINGERPRINT)
+                        and entry.get("_decision_contract") != 4
+                    ),
+                    None,
+                )
+                if decision_best is None and (
+                    self.decision_provider == "decider" or backup is None
+                ):
                     found = None
                     result.candidates_ranked = len(ranked)
                     result.decision_needs_review = decision_error is None
                     result.reason = (
-                        f"Decider evaluation failed: {decision_error}"
+                        f"{self.decision_provider.capitalize()} evaluation failed: {decision_error}"
                         if decision_error is not None
-                        else "Decider did not approve a candidate; review required"
+                        else f"{self.decision_provider.capitalize()}: {self._decision_rejection_reason(ranked[0][0])}; no valid heuristic candidate; review required"
                     )
                     self.events.on_warn(result.reason)
                 elif decision_best is None:
-                    # A vetoed or under-threshold best still beats a silent gap:
-                    # report *why* it was not taken, which the atomic dimensions
-                    # now make answerable ("origin" vs "studio"), not just a score.
-                    def heuristic_score(entry: dict) -> int:
-                        value = entry.get("_heuristic_score")
-                        if value is None:
-                            value = entry.get("_composite_score")
-                        return int(value or 0)
-
-                    def is_hard_reject(entry: dict) -> bool:
-                        return heuristic_score(entry) <= HARD_REJECT_SCORE
-
-                    # Two rules, in this order, and both of them used to be wrong.
-                    #
-                    # A hard reject is the heuristic's deterministic word match on the
-                    # title -- "cover", "instrumental", "lyrics". It is never a
-                    # fallback, however bad the decision model gets: it is exactly the
-                    # candidate the veto exists to keep out, and offering it back is
-                    # how a run ends up saving a karaoke track under the artist's name.
-                    #
-                    # Past that, a candidate the model never evaluated is weaker
-                    # evidence than one it evaluated and vetoed. The model has seen
-                    # the second and formed a verdict; the first is merely whatever
-                    # `select_for_evaluation` trimmed, which is not a judgment. So the
-                    # pool prefers evaluated-and-eligible, then evaluated-and-vetoed,
-                    # then never-evaluated -- and only among candidates the heuristic
-                    # did not already reject.
-                    #
-                    # This was previously the inverse: `_decision_eligible` was
-                    # preferred, and the vetoed official upload at 255 was dropped in
-                    # favour of a never-evaluated row at 120. On a real run that put
-                    # "PAGASTE UN ALTO PRECIO POR MI" in place of "Alto precio", and
-                    # when the leftovers were all hard rejects it reported "no valid
-                    # heuristic candidate remains" about a song whose correct upload
-                    # was sitting at the top of the table.
-                    def fallback_rank(entry: dict) -> tuple[int, int]:
-                        evaluated = entry.get("_decision_evaluated")
-                        if evaluated is False:
-                            tier = 0
-                        elif entry.get("_decision_eligible", True):
-                            tier = 2
-                        else:
-                            tier = 1
-                        return tier, heuristic_score(entry)
-
-                    pool = [item[0] for item in ranked if not is_hard_reject(item[0])]
-                    fallback_entry = max(pool, key=fallback_rank) if pool else None
-                    fallback_score = heuristic_score(fallback_entry) if fallback_entry else 0
-                    fallback_threshold = max(
-                        self.score_threshold,
-                        self.config.SCORE_THRESHOLD_SKIP_FINGERPRINT,
+                    # Legacy classifiers can return unscored rows. Never override a v4 abstention.
+                    found = backup
+                    result.selection_method = f"{self.decision_provider}-fallback"
+                    found["_fp_risk"] = True
+                    self.events.on_warn(
+                        f"{self.decision_provider}: {decision_error or 'no decision'}; using heuristic fallback"
                     )
-                    if fallback_entry and fallback_score >= fallback_threshold:
-                        found = fallback_entry
-                        result.selection_method = f"{self.decision_provider}-fallback"
-                        detail = (
-                            str(decision_error)
-                            if decision_error
-                            else self._decision_rejection_reason(fallback_entry)
-                        )
-                        self.events.on_warn(
-                            f"{self.decision_provider}: {detail}; using heuristic fallback"
-                        )
-                    else:
-                        result.reason = (
-                            str(decision_error)
-                            if decision_error
-                            else (
-                                f"{self.decision_provider.capitalize()} found no candidate at "
-                                f"or above {self.decision_threshold:.2f}"
-                                + (
-                                    f" ({self._decision_rejection_reason(fallback_entry)})"
-                                    if fallback_entry
-                                    else ""
-                                )
-                                + ", and no valid heuristic candidate remains"
-                            )
-                        )
-                        self.events.on_warn(result.reason)
-                        self._persist(
-                            state,
-                            state_lock,
-                            key,
-                            "failed",
-                            None,
-                            None,
-                            None,
-                            output_dir,
-                            state_filename=self.config.STATE_FILE,
-                writer=self._state_writer,
-                            result=result,
-                        )
-                        return None, ranked, None
                 else:
                     found = decision_best
             else:
                 self.events.on_candidates_scored(artist, song, ranked)
             if ranked:
+                if not found and not result.reason:
+                    result.decision_needs_review = True
+                    result.reason = "No compatible recording; review required"
                 if has_sel:
                     with self._selection_lock:
                         if stop_event.is_set():
@@ -1615,6 +1617,10 @@ class MusicDownloader:
         else:
             for s in self.sources:
                 self.events.on_no_results(artist, song, s)
+        if ranked:
+            self._log_decision_calibration(
+                artist, song, ranked, best, result.reason or result.selection_method
+            )
         if best is None:
             if result.reason is None:
                 self.events.on_search_failed(artist, song, self.sources)
@@ -1643,6 +1649,7 @@ class MusicDownloader:
         # different decision in the two modes.
         sc = result.heuristic_score
         threshold = self.config.SCORE_THRESHOLD_SKIP_FINGERPRINT
+        risk = bool((best or {}).get("_fp_risk"))
         needs = (
             self.force_fingerprint
             or self.require_fingerprint
@@ -1650,12 +1657,13 @@ class MusicDownloader:
                 bool(self.acoustid_key)
                 and not self.skip_fingerprint
                 and self.fpcalc_available
-                and sc < threshold
+                and (sc < threshold or risk)
             )
         )
         if (
             self.acoustid_key
             and sc >= threshold
+            and not risk
             and not self.require_fingerprint
             and not self.force_fingerprint
         ):
@@ -1671,7 +1679,9 @@ class MusicDownloader:
             cached = self._fingerprint_cache.get(url, artist, song)
             if cached is not None:
                 fp_ok, fp_conf, fp_title = cached.as_tuple()
-                fp_label = f"verified {fp_conf:.0%} conf. (cached)" if fp_ok else cached.matched_title
+                fp_label = (
+                    f"verified {fp_conf:.0%} conf. (cached)" if fp_ok else cached.matched_title
+                )
                 self.events.on_fingerprint_result(artist, song, fp_ok, fp_conf, fp_title)
             elif self._fingerprint_cache.coalesce(url, artist, song):
                 # Another worker is already spending one of three requests per
@@ -1680,7 +1690,9 @@ class MusicDownloader:
                 cached = self._fingerprint_cache.get(url, artist, song)
                 if cached is not None:
                     fp_ok, fp_conf, fp_title = cached.as_tuple()
-                    fp_label = f"verified {fp_conf:.0%} conf. (shared)" if fp_ok else cached.matched_title
+                    fp_label = (
+                        f"verified {fp_conf:.0%} conf. (shared)" if fp_ok else cached.matched_title
+                    )
                 else:
                     fp_ok, fp_conf, fp_title = False, 0.0, None
                     fp_label = "fingerprint check did not complete"
@@ -1700,7 +1712,7 @@ class MusicDownloader:
                     self.events.on_fingerprint_low_confidence(artist, song, fp_title)
                 else:
                     self.events.on_fingerprint_no_match(artist, song)
-                if ranked and (fp_conf > 0.4 or self.require_fingerprint):
+                if ranked and (risk or fp_conf > 0.4 or self.require_fingerprint):
                     alternate = self._try_next_fp(ranked, artist, song, output_dir, result, url)
                     if alternate[0]:
                         return alternate
@@ -1745,6 +1757,7 @@ class MusicDownloader:
                     self.events.on_fingerprint_partial_failed(artist, song)
                     return False, 0.0, None, "partial download failed"
 
+                recording_ids: list[str] = []
                 verified, confidence, title = verify_fingerprint(
                     partial,
                     artist,
@@ -1755,6 +1768,7 @@ class MusicDownloader:
                     expected_duration=expected_duration,
                     on_warn=self.events.on_warn,
                     on_info=self.events.on_info,
+                    on_recording=recording_ids.append,
                     on_fingerprint_error=self.events.on_fingerprint_error,
                 )
                 label = (
@@ -1766,7 +1780,12 @@ class MusicDownloader:
                 )
                 self.events.on_fingerprint_result(artist, song, verified, confidence, title)
                 self._fingerprint_cache.put(
-                    url, artist, song, FingerprintVerdict(verified, confidence, title)
+                    url,
+                    artist,
+                    song,
+                    FingerprintVerdict(
+                        verified, confidence, title, recording_ids[0] if recording_ids else None
+                    ),
                 )
                 return verified, confidence, title, label
         finally:
@@ -1783,6 +1802,7 @@ class MusicDownloader:
         with the candidate, otherwise the state ends up describing a song we
         did not actually download.
         """
+        result.final_candidate_id = media_id(entry)
         result.url = entry.get("webpage_url") or entry.get("url") or result.url
         result.source = entry.get("_source", result.source)
         result.matched_title = entry.get("title") or result.matched_title
@@ -1799,6 +1819,12 @@ class MusicDownloader:
     @staticmethod
     def _copy_decision(result: "DownloadResult", entry: dict) -> None:
         """Move a decision model's verdict from a candidate entry onto the result."""
+        result.decision_provider = str(
+            entry.get("_decision_provider") or result.decision_provider
+        ).lower()
+        result.decision_contract = entry.get("_decision_contract")
+        result.calibrated_probability = entry.get("_calibrated_probability")
+        result.decision_stability_measured = bool(entry.get("_decision_stability_measured"))
         result.decision_probability = entry.get("_decision_probability")
         result.decision_samples = list(entry.get("_decision_samples") or [])
         result.decision_runs = int(entry.get("_decision_runs") or 0)
@@ -1813,7 +1839,7 @@ class MusicDownloader:
         result.decision_confidence = entry.get("_decision_confidence")
 
     def _log_decision_calibration(
-        self, artist: str, song: str, ranked: list, decision_best: Optional[dict]
+        self, artist: str, song: str, ranked: list, decision_best: Optional[dict], reason=None
     ) -> None:
         """Append one JSONL record per song with every gate score.
 
@@ -1844,12 +1870,22 @@ class MusicDownloader:
                 value = entry.get("_composite_score")
             return int(value or 0)
 
-        selected_title = (decision_best or {}).get("title")
+        selected_id = media_id(decision_best or {})
         candidates = []
-        for entry, _score, _breakdown in ranked[:12]:
+        for entry, _score, _breakdown in ranked:
             dimensions = entry.get("_decision_dimensions") or {}
             candidates.append(
                 {
+                    "id": media_id(entry),
+                    "platform": platform(entry),
+                    "source": entry.get("_source"),
+                    "hits": entry.get("_hits", []),
+                    "calibrated_probability": entry.get("_calibrated_probability"),
+                    "album": entry.get("album"),
+                    "artists": entry.get("artists"),
+                    "version": entry.get("_decision_contract"),
+                    "reason": entry.get("_review_reason"),
+                    "evidence": entry.get("_heuristic_breakdown", entry.get("_score_breakdown")),
                     "title": entry.get("title"),
                     "channel": entry.get("channel") or entry.get("uploader"),
                     "duration": entry.get("duration"),
@@ -1867,16 +1903,30 @@ class MusicDownloader:
                         if entry.get("_decision_ranking_score") is not None
                         else None
                     ),
-                    "selected": entry.get("title") == selected_title
-                    if selected_title
-                    else False,
+                    "selected": (
+                        media_id(entry) == selected_id
+                        and platform(entry) == platform(decision_best or {})
+                    )
+                    if selected_id
+                    else entry is decision_best,
                 }
             )
 
         record = {
             "artist": artist,
             "song": song,
-            "contract": QUESTION_CONTRACT_VERSION,
+            "contract": next(
+                (r["_decision_contract"] for r, _, _ in ranked if r.get("_decision_contract")),
+                4 if any("_main_title" in r for r, _, _ in ranked) else QUESTION_CONTRACT_VERSION,
+            ),
+            "provider": self.decision_provider,
+            "model": str(
+                getattr(self.decision_classifier, "_discovered_model", None)
+                or getattr(self.decision_classifier, "model", None)
+                or ""
+            ),
+            "outcome": str(reason or ""),
+            "feedback": self.config.SELECTION_RULES.get(rule_key(artist, song), {}),
             "gate_floors": dict(self.config.DECISION_GATE_FLOORS or {}),
             "threshold": self.decision_threshold,
             "candidates": candidates,
@@ -1899,6 +1949,10 @@ class MusicDownloader:
         the floor is wrong or the candidate is -- which is the difference between
         retuning a constant and investigating a search.
         """
+        if entry.get("_review_reason"):
+            return f"rejected on {entry['_review_reason']}"
+        if entry.get("_heuristic_score", entry.get("_composite_score", 0)) <= HARD_REJECT_SCORE:
+            return "rejected by title or version"
         failed = list(entry.get("_decision_failed_gates") or [])
         if failed:
             dimensions = entry.get("_decision_dimensions") or {}
@@ -1925,7 +1979,7 @@ class MusicDownloader:
         rather than an automatic download.
         """
         self._copy_decision(result, entry)
-        result.decision_needs_review = self._needs_review(result)
+        result.decision_needs_review = self._needs_review(result) or bool(entry.get("_fp_risk"))
 
     def _needs_review(self, result: "DownloadResult") -> bool:
         """Whether a human should look at this pick before trusting it."""

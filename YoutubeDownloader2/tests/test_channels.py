@@ -163,11 +163,11 @@ class TestScoringIntegration:
         from ytdl_core.scorer import score_youtube_result
 
         config = Config()
-        base = {"title": "Song - Artist", "channel": "Label Channel", "duration": 200}
-        other = {**base, "channel": "Random Uploader"}
+        base = {"title": "Song - Artist", "channel": "Label Channel", "duration": 200, "channel_id":"UC1"}
+        other = {**base, "channel": "Random Uploader", "channel_id":"UC2"}
 
         trust = ChannelTrust.from_state(
-            _state([_entry("Artist::One", "Label Channel"), _entry("Artist::Two", "Label Channel")])
+            _state([_entry("Artist::One", "Label Channel", channel_url="https://youtube.com/channel/UC1", fingerprint_verified=True)])
         )
         trusted_score, trusted_bd = score_youtube_result(base, "Artist", "Song", None, config, trust)
         plain_score, plain_bd = score_youtube_result(base, "Artist", "Song", None, config)

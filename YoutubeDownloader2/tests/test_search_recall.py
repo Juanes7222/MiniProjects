@@ -120,7 +120,7 @@ class TestCatalogSource:
 
         assert len(results) == 1
         assert results[0]["id"] == "bbb222"
-        assert results[0]["_source"] == "itunes"
+        assert results[0]["_source"] == "ytmusic_album"
         assert results[0]["duration"] == 237
 
     def test_search_ytmusic_album_ignores_unrelated_tracklists(self) -> None:

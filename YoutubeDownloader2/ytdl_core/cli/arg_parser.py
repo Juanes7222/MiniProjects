@@ -225,6 +225,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
     p.add_argument(
+        "--language-model",
+        type=Path,
+        help="Local faster-whisper model directory for explicit language preferences",
+    )
+    p.add_argument("--selection-ranker", type=Path, help="Calibrated logistic ranking coefficients")
+    p.add_argument(
+        "--selection-rules",
+        type=Path,
+        default=Path("selection-rules.json") if Path("selection-rules.json").is_file() else None,
+        help="JSON file of release preferences and recording feedback",
+    )
+    p.add_argument(
         "--decision-questions",
         metavar="INT",
         type=int,
@@ -746,6 +758,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         p.error("--decision-threshold must be greater than 0 and at most 1")
     if not 1 <= args.decision_runs <= _CONFIG.DECISION_MAX_RUNS:
         p.error(f"--decision-runs must be between 1 and {_CONFIG.DECISION_MAX_RUNS}")
+    if args.decision_questions < 4:
+        p.error("--decision-questions must allow one complete recording assessment (at least 4)")
     if args.decision_timeout < 1:
         p.error("--decision-timeout must be greater than 0")
     if args.decision_in_flight < 1:
