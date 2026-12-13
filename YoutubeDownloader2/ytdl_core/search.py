@@ -3,6 +3,7 @@ orchestration, candidate scoring heuristic, and selection logic."""
 
 from __future__ import annotations
 
+import re
 import threading
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any, Optional
@@ -255,11 +256,7 @@ def search_with_variants(
     of obscure catalogue tracks behind four organic results.
 
     The variants run **concurrently** but are collected in submission order.
-    Overlapping them turns five serialised extraction round trips into one
-    round trip's worth of latency, while keeping the resulting candidate pool
-    byte-for-byte reproducible -- which matters because the scorer breaks ties
-    on order, and a pool whose membership changes run to run makes a selection
-    impossible to reproduce or explain afterwards.
+    The coordinator merges source metadata deterministically before scoring.
 
     Args:
         artist: The name of the artist.
@@ -299,30 +296,40 @@ def search_with_variants(
             except Exception:
                 _failed(opts)
                 batches.append([])
-        return fuse_queries(query_list, batches, source, hard_cap, opts.get("rrf_k", 30))
+        if "capture_rounds" in opts:
+            opts["capture_rounds"].append(dict(queries=query_list, batches=batches, source=source, cap=hard_cap))
+        cap = None if opts.get("global_fusion") else hard_cap
+        return fuse_queries(query_list, batches, source, cap, opts.get("rrf_k", 30))
     finally:
         if owned:
             owned.shutdown()
+
+
+def reciprocal_rank(hits, k):
+    votes = {}
+    for hit in hits:
+        if not hit.get("query") or not hit.get("rank"):
+            continue
+        family = hit.get("source"), normalize_title(hit["query"].replace('"', ""))
+        votes[family] = max(votes.get(family, 0), 1 / (max(1, k) + hit["rank"]))
+    return sum(votes.values())
 
 
 def fuse_queries(queries, batches, source, cap, k=30):
     """Reserve the top hit per query, then fill by reciprocal rank fusion."""
     rows: dict[str, dict] = {}
     heads = []
-    votes: dict[str, dict] = {}
+
     for query, batch in zip(queries, batches, strict=True):
-        family = normalize_title(query)
         for rank, item in enumerate(batch, 1):
             key = media_id(item) or f"anonymous-{len(rows)}"
             if rank == 1 and key not in heads:
                 heads.append(key)
             row = rows.setdefault(key, {**item, "_source": source, "_hits": []})
             row["_hits"].append({"source": source, "query": query, "rank": rank})
-            scores = votes.setdefault(key, {})
-            scores[family] = max(scores.get(family, 0), 1 / (max(1, k) + rank))
-    for key, row in rows.items():
-        row["_rrf"] = sum(votes[key].values())
-    if len(rows) <= cap:
+    for row in rows.values():
+        row["_rrf"] = reciprocal_rank(row["_hits"], k)
+    if cap is None or len(rows) <= cap:
         return list(rows.values())
     order = sorted(rows, key=lambda key: rows[key]["_rrf"], reverse=True)
     keep = list(dict.fromkeys(heads + order))[:cap]
@@ -493,21 +500,22 @@ def search_ytmusic_album(artist: str, song: str, album: str, opts: dict) -> list
     ]
 
 
-def _dedup_results(results: list[dict]) -> list[dict]:
+def _dedup_results(results: list[dict], k=30) -> list[dict]:
     """Keep distinct recordings, combining observations of the same platform ID."""
     rows: dict[tuple[str, str], dict] = {}
     for item in results:
         source = item.get("_source", "youtube")
         key = platform(item), media_id(item) or f"anonymous-{len(rows)}"
         row = rows.setdefault(key, {**item, "_sources": [], "_hits": []})
-        if source not in row["_sources"]:
-            row["_sources"].append(source)
+        for observed in item.get("_sources") or [source]:
+            if observed not in row["_sources"]:
+                row["_sources"].append(observed)
         row["_source_count"] = len(row["_sources"])
         row["_hits"].extend(item.get("_hits") or [])
         if source in {"ytmusic_api", "ytmusic_album"}:
             if row.get("_source") != "ytmusic_album":
                 row["_source"] = source
-            for field in ("artists", "album", "album_id", "year", "artist_ids", "duration"):
+            for field in ("artists", "album", "album_id", "year", "artist_ids", "artist_roles", "recording_id", "duration"):
                 if item.get(field):
                     row[field] = item[field]
         for field in (
@@ -520,7 +528,68 @@ def _dedup_results(results: list[dict]) -> list[dict]:
         ):
             if not row.get(field) and item.get(field):
                 row[field] = item[field]
+    for row in rows.values():
+        if row["_hits"]:
+            row["_rrf"] = reciprocal_rank(row["_hits"], k)
     return list(rows.values())
+
+
+def global_fusion(results, k, caps):
+    """Merge every vote before trimming. Keep catalogues and query leaders."""
+    rows = _dedup_results(results, k)
+    reserved, others = [], []
+    for row in rows:
+        hits = row["_hits"]
+        if not hits or any(h.get("source") not in caps or h.get("rank") == 1 for h in hits):
+            reserved.append(row)
+        else:
+            others.append(row)
+    # Dedicated catalog hits never consume the scraper budget.
+    used = sum(all(h.get("source") in caps for h in r["_hits"]) for r in reserved if r["_hits"])
+    others.sort(key=lambda r: (-r["_rrf"], platform(r), media_id(r)))
+    return reserved + others[:max(0, sum(caps.values()) - used)]
+
+
+def supplement_catalog(rows, artist, song, cfg, opts, cache=True, channel_trust=None):
+    rule = cfg.SELECTION_RULES.get(rule_key(artist, song), {})
+    local = cfg.ARTIST_INDEX.get(normalize_title(artist))
+    if not (local or cfg.DEEP_SEARCH) or rule.get("youtube_id"):
+        return rows
+    from .discography import artist_catalog, find_tracks
+
+    ranked = rank_results(rows, artist, song, None, cfg, channel_trust=channel_trust)
+    if ranked and ranked[0][1] >= cfg.SCORE_THRESHOLD_REJECT:
+        first = ranked[0][0]
+        if first.get("_confirmed") or (
+            first.get("_artist_credit")
+            and first.get("_title_similarity") == 1
+            and not first.get("_edition_risk")
+        ):
+            return rows
+    for offline in (True, False):
+        if (offline and not local) or (not offline and not cfg.DEEP_SEARCH):
+            continue
+        catalog = local if offline else artist_catalog(artist, cfg, cache=cache)
+        tracks, note = find_tracks(catalog, song)
+        if catalog.get("tracks") and not offline:
+            cfg.ARTIST_REPERTOIRE[normalize_title(artist)] = sorted({r["title"] for r in catalog["tracks"]})
+        if "catalog_notes" in opts:
+            opts["catalog_notes"].append(note)
+        if not tracks:
+            continue
+        if rule.get("album"):
+            tracks = [r for r in tracks if normalize_title(r.get("album") or "") == normalize_title(rule["album"])]
+            if not tracks:
+                continue
+        extra = [dict(r, _hits=[dict(source="discography", query=song, rank=1)]) for r in tracks]
+        if "capture_catalog" in opts:
+            opts["capture_catalog"].extend(extra)
+        rows = _dedup_results(rows + extra, cfg.SEARCH_RRF_K)
+        if not cfg.DEEP_SEARCH or any(
+            score >= cfg.SCORE_THRESHOLD_REJECT for _, score, _ in rank_results(rows, artist, song, None, cfg)
+        ):
+            break
+    return rows
 
 
 def search_all_sources(
@@ -575,6 +644,12 @@ def search_all_sources(
         catalog_album = mb_data.get("album") or None
 
     catalog_album = rule.get("album") or catalog_album
+
+    def supplement(rows):
+        if "youtube" not in active_sources:
+            return rows
+        return supplement_catalog(rows, artist, song, cfg, opts, cache, channel_trust)
+
     known_channels: list[dict] = []
     if channel_trust is not None and "youtube" in active_sources:
         known_channels = list(
@@ -584,8 +659,8 @@ def search_all_sources(
     store = caches.get("search")
     if cache and store.enabled:
         key = store.make_key(
-            "rrf-v4",
-            rule,
+            "rrf-global-v7",
+            {k:v for k,v in rule.items() if k != "history"},
             cfg.SEARCH_RRF_K,
             opts.get("min_fetch_per_query"),
             opts.get("fetch_multiplier"),
@@ -602,13 +677,16 @@ def search_all_sources(
         if isinstance(hit, list):
             # Copies: callers annotate and mutate entries in place, and a cached
             # pool must not be changed by the run that happened to read it.
-            return [dict(entry) for entry in hit if isinstance(entry, dict)]
+            return supplement([dict(entry) for entry in hit if isinstance(entry, dict)])
 
     youtube_queries = build_query_variants(artist, song, "youtube", canonical_song)
     variant_opts = {
         **opts,
         "variant_fanout": cfg.SEARCH_VARIANT_FANOUT,
+        "global_fusion": True,
     }
+    cap = max(1, int(opts.get("max_results", 5))) * max(1, int(opts.get("fetch_multiplier", 4)))
+    caps = {src: cap for src in active_sources if src != "ytmusic_api"}
 
     def _run_variant_scrape(src: str) -> list[dict]:
         queries = youtube_queries if src == "youtube" else None
@@ -659,17 +737,7 @@ def search_all_sources(
                     except Exception as exc:
                         task.set_exception(exc)
 
-        # Collected in submission order, not completion order.
-        #
-        # Every step downstream depends on this being stable. ``_dedup_results``
-        # keeps the *first* occurrence of a duplicated id, and which source is
-        # first decides whether the entry is promoted to the catalogue fast path;
-        # ``rank_results`` then breaks score ties with a stable sort, so equal
-        # candidates are ordered by their position in this list. Handing that list
-        # over in whatever order the network happened to reply in makes the winner
-        # depend on latency -- the same song can select a different upload on two
-        # runs over identical input, which is exactly what
-        # ``search_with_variants`` goes to some trouble to prevent one level down.
+        # Merge source metadata deterministically, independently of network latency.
         for source, future in futures:
             try:
                 source_results = future.result()
@@ -679,15 +747,25 @@ def search_all_sources(
             for pos, result in enumerate(source_results, 1):
                 result = dict(result)
                 result.setdefault("_source", source)
+                capture = "capture_catalog" in opts and not result.get("_hits")
                 result.setdefault("_hits", [{"source": source, "query": song, "rank": pos}])
+                if capture:
+                    opts["capture_catalog"].append(result)
                 all_results.append(result)
     finally:
         if owned is not None:
             owned.shutdown(wait=True)
 
-    deduped = _dedup_results(all_results)
+    deduped = global_fusion(all_results, cfg.SEARCH_RRF_K, caps)
     if "youtube" in active_sources:
-        pinned = rule.get("youtube_id")
+        accepted = [
+            code.split(":", 1)[1] for code in rule.get("accept", [])
+            if re.fullmatch(r"youtube:[A-Za-z0-9_-]{11}", code)
+        ]
+        pinned = rule.get("youtube_id") or next(
+            (media_id(r) for r in deduped if platform(r)=="youtube" and media_id(r) in accepted),
+            accepted[-1] if accepted else None,
+        )
         if pinned and not any(media_id(r) == pinned and platform(r) == "youtube" for r in deduped):
             # Resolve the preferred upload even when keyword search omitted it.
             try:
@@ -716,7 +794,10 @@ def search_all_sources(
                             "channel_url",
                         )
                     }
-                    deduped.insert(0, {**entry, "_source": "youtube"})
+                    entry["_source"] = "youtube"
+                    deduped.insert(0, entry)
+                    if "capture_catalog" in opts:
+                        opts["capture_catalog"].append(entry)
             except Exception:
                 error.set()
         # A second pass is only useful if there is a conflict, low recall or a near tie.
@@ -742,7 +823,7 @@ def search_all_sources(
                     queries=extra,
                     **({"executor": executor} if executor is not None else {}),
                 )
-                deduped = _dedup_results(all_results + more)
+                deduped = global_fusion(all_results + more, cfg.SEARCH_RRF_K, caps)
 
     if cache and store.enabled and not error.is_set():
         negative = not deduped
@@ -752,7 +833,7 @@ def search_all_sources(
             cfg.SEARCH_CACHE_NEGATIVE_TTL if negative else cfg.SEARCH_CACHE_TTL,
         )
 
-    return deduped
+    return supplement(deduped)
 
 
 def print_candidates_table(
@@ -825,4 +906,9 @@ def select_best_result(
     if not scored or scored[0][1] < reject_threshold:
         return None, scored
 
+    first = scored[0][0]
+    if first.get("_role_risk") or (first.get("_release_conflict") and not first.get("_required_recording")) or (
+        first.get("_language_hint") and first.get("_edition_risk")
+    ):
+        return None, scored
     return scored[0][0], scored

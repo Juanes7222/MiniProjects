@@ -289,15 +289,13 @@ class RichEvents(DownloaderEvents):
                         else:
                             decision_cell = f"[red]{decision_provider} vetoed{suffix}[/red]"
                     elif not entry.get("_decision_stable", True):
-                        decision_cell = f"[yellow]{decision_percent}%?[/yellow]"
+                        decision_cell = f"[yellow]{decision_percent}/100?[/yellow]"
                     elif probability >= self.decision_threshold:
-                        decision_cell = f"[green]{decision_percent}% x{decision_runs}[/green]"
+                        decision_cell = f"[green]{decision_percent}/100 x{decision_runs}[/green]"
                     elif probability >= self.decision_threshold - 0.15:
-                        decision_cell = f"[yellow]{decision_percent}% x{decision_runs}[/yellow]"
+                        decision_cell = f"[yellow]{decision_percent}/100 x{decision_runs}[/yellow]"
                     else:
-                        decision_cell = f"[red]{decision_percent}% x{decision_runs}[/red]"
-                if entry.get("_decision_contract") == 4:
-                    decision_cell = decision_cell.replace("%", "/100")
+                        decision_cell = f"[red]{decision_percent}/100 x{decision_runs}[/red]"
                 row.append(decision_cell)
             row.extend([heuristic_cell, signals])
             tbl.add_row(*row)
@@ -671,24 +669,28 @@ class RichEvents(DownloaderEvents):
                     )
                 elif not r.decision_stable:
                     decision_cell = (
-                        f"[yellow]{provider} {decision_value}%? "
+                        f"[yellow]{provider} {decision_value}/100?\n"
                         f"[dim](spread {r.decision_spread:.0%})[/dim][/yellow]"
                     )
                 elif r.decision_needs_review:
                     decision_cell = (
-                        f"[yellow]{provider} {decision_value}% [dim]review[/dim][/yellow]"
+                        f"[yellow]{provider} {decision_value}/100 [dim]review[/dim][/yellow]"
                     )
                 elif r.decision_probability >= self.decision_threshold:
-                    decision_cell = f"[green]{provider} {decision_value}% x{decision_runs}[/green]"
+                    decision_cell = f"[green]{provider} {decision_value}/100 x{decision_runs}[/green]"
                 elif r.decision_probability >= self.decision_threshold - 0.15:
                     decision_cell = (
-                        f"[yellow]{provider} {decision_value}% x{decision_runs}[/yellow]"
+                        f"[yellow]{provider} {decision_value}/100 x{decision_runs}[/yellow]"
                     )
                 else:
-                    decision_cell = f"[red]{provider} {decision_value}% x{decision_runs}[/red]"
+                    decision_cell = f"[red]{provider} {decision_value}/100 x{decision_runs}[/red]"
             else:
                 decision_cell = "--"
 
+            if r.decision_probability is not None and r.decision_runs <= 1 and not r.decision_stability_measured:
+                decision_cell += " [dim]stability unknown[/dim]"
+            if r.calibrated_probability is not None:
+                decision_cell += f" [dim]ranker {r.calibrated_probability:.1%}[/dim]"
             heuristic_score = r.heuristic_score or r.composite_score
             if heuristic_score >= 70:
                 heuristic_cell = f"[green]{heuristic_score}[/green]"
@@ -731,7 +733,7 @@ class RichEvents(DownloaderEvents):
                 status_cell,
                 format_duration(int(dur)) if dur else "--",
                 str(r.fuzzy_score),
-                decision_cell.replace("%","/100",1) if r.decision_contract==4 else decision_cell,
+                decision_cell,
                 heuristic_cell,
                 fp_cell,
                 sil_cell,

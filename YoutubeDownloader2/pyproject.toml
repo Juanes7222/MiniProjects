@@ -40,7 +40,9 @@ dependencies = [
 
 [project.optional-dependencies]
 language = ["faster-whisper>=1.2", "numpy"]
+acoustic = ["torch>=2.6", "torchaudio>=2.6", "faster-whisper>=1.2", "numpy"]
 training = ["scikit-learn>=1.4"]
+comparison = ["scikit-learn>=1.4", "lightgbm>=4", "xgboost>=2"]
 cli = [
     "rich>=13.7",
 ]

@@ -139,6 +139,12 @@ class ChannelTrust:
         self.artist_bonus = cfg.TRUSTED_ARTIST_CHANNEL_BONUS
         self._rules = cfg.SELECTION_RULES
         self._labels: dict[tuple[str, str], list[int]] = {}
+        for key, rule in self._rules.items():
+            artist = _norm(key.partition("::")[0])
+            for video, channel in rule.get("feedback_channels", {}).items():
+                if video in rule.get("reject", []) or video in rule.get("accept", []):
+                    counts = self._labels.setdefault((artist, channel), [0, 0])
+                    counts[int(video in rule.get("reject", []))] += 1
         self._channels: dict[str, dict[str, Any]] = {}
         # The model is folded forward as each download completes, from several
         # stage workers at once. ``weight += 1`` is a read-modify-write, so
@@ -193,7 +199,7 @@ class ChannelTrust:
             rejected = video in rule.get("reject", [])
             accepted = entry.get("fingerprint_verified") or video in rule.get("accept", [])
             channel_id = str(entry.get("channel_url") or "").rstrip("/").split("/")[-1]
-            if channel_id and (accepted or rejected):
+            if channel_id and (accepted or rejected) and video not in rule.get("feedback_channels", {}):
                 counts = trust._labels.setdefault((_norm(artist), channel_id), [0, 0])
                 counts[int(rejected)] += 1
             if rejected:

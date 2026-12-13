@@ -1,0 +1,195 @@
+{
+  "scope": "Balanced single-candidate release study. Soft album reference. Not general human acceptance.",
+  "manifest_sha256": "6cb4a8bba43d426fbedda85cbb60b28898cd38002b6ae59c9a907f1921bc88e9",
+  "contract": 6,
+  "providers": {
+    "decider": {
+      "album": {
+        "scale": 36.855582653830005,
+        "offset": -30.116456498562865,
+        "calibration": 76,
+        "test": 98,
+        "artists": {
+          "calibrate": 10,
+          "test": 10
+        },
+        "raw_brier": 0.2733047860188138,
+        "brier": 0.003917534052576435,
+        "positives": 49,
+        "negatives": 49,
+        "accepted_before": [
+          46,
+          49
+        ],
+        "accepted_at_half": [
+          0,
+          49
+        ]
+      },
+      "capture": {
+        "n": 11,
+        "labelled": 1,
+        "review": 0.8181818181818182,
+        "recall@4": 1.0,
+        "recall@20": 1.0,
+        "top1": 1.0,
+        "false_accept_rate": 0.0,
+        "median_ms": 2.7,
+        "p95_ms": 1998.6,
+        "correct": 1,
+        "questions": 34,
+        "order_changes": 0
+      },
+      "selected": {
+        "Cuán Grande": null,
+        "Solo Dios": null,
+        "Mi Esperanza": null,
+        "Alza Tu Voz": null,
+        "El Shaddai": null,
+        "Fuego": null,
+        "Mi Todo Eres Tú": null,
+        "Oh Fuego Ven": null,
+        "Vámonos Hermanos": null,
+        "De Gloria En Gloria": "E_ryat31qT8",
+        "Majestuoso Poderoso": "JNsrGoMZLq4"
+      },
+      "controls": 20,
+      "correct": 20,
+      "control_order_changes": 0,
+      "checkpoint": "Mapika/decider-4b@v2",
+      "calls": 204,
+      "questions": 539,
+      "including_reversed": 220
+    },
+    "kev": {
+      "album": {
+        "scale": 37.24979643460196,
+        "offset": -29.125620258727064,
+        "calibration": 76,
+        "test": 98,
+        "artists": {
+          "calibrate": 10,
+          "test": 10
+        },
+        "raw_brier": 0.2529270439785289,
+        "brier": 0.0038049222567150725,
+        "positives": 49,
+        "negatives": 49,
+        "accepted_before": [
+          49,
+          49
+        ],
+        "accepted_at_half": [
+          0,
+          49
+        ]
+      },
+      "capture": {
+        "n": 11,
+        "labelled": 1,
+        "review": 0.8181818181818182,
+        "recall@4": 1.0,
+        "recall@20": 1.0,
+        "top1": 1.0,
+        "false_accept_rate": 0.0,
+        "median_ms": 3.0,
+        "p95_ms": 2166.8,
+        "correct": 1,
+        "questions": 34,
+        "order_changes": 0
+      },
+      "selected": {
+        "Cuán Grande": null,
+        "Solo Dios": null,
+        "Mi Esperanza": null,
+        "Alza Tu Voz": null,
+        "El Shaddai": null,
+        "Fuego": null,
+        "Mi Todo Eres Tú": null,
+        "Oh Fuego Ven": null,
+        "Vámonos Hermanos": null,
+        "De Gloria En Gloria": "E_ryat31qT8",
+        "Majestuoso Poderoso": "JNsrGoMZLq4"
+      },
+      "controls": 20,
+      "correct": 20,
+      "control_order_changes": 0,
+      "checkpoint": "jaredpalmer/kev-4b@v1.0",
+      "calls": 204,
+      "questions": 539,
+      "including_reversed": 220
+    }
+  },
+  "date": "2026-12-13",
+  "index": {
+    "artists": 153,
+    "tracks": 8493,
+    "removed_ids": 26
+  },
+  "recovery": {
+    "scope": "Offline recovery with explicit target album and the label catalogue available. Target removed from initial results.",
+    "counts": {
+      "requests": 965,
+      "retrieved": 965,
+      "eligible": 964,
+      "first": 964
+    },
+    "missed": {
+      "duration": 1
+    }
+  },
+  "ranking": {
+    "requests": {
+      "test": 965,
+      "train": 769,
+      "calibrate": 92
+    },
+    "artists": {
+      "test": 10,
+      "train": 20,
+      "calibrate": 10
+    },
+    "evaluated_test_requests": 951,
+    "heuristic_top1": 0.7392218717139852,
+    "logistic": {
+      "brier": 0.15352138249264444,
+      "top1": 0.7602523659305994
+    },
+    "lightgbm": {
+      "brier": 0.1373612506748279,
+      "top1": 0.7875920084121977
+    },
+    "xgboost": {
+      "brier": 0.1374284029006958,
+      "top1": 0.7875920084121977
+    }
+  },
+  "duration_trials": {
+    "exact": {
+      "n": 951,
+      "heuristic": 676,
+      "logistic": 902
+    },
+    "jitter_3": {
+      "n": 951,
+      "heuristic": 703,
+      "logistic": 723
+    },
+    "jitter_10": {
+      "n": 951,
+      "heuristic": 627,
+      "logistic": 604
+    },
+    "missing": {
+      "n": 951,
+      "heuristic": 447,
+      "logistic": 447
+    }
+  },
+  "cases": 205,
+  "recheck": "Regenerated after removing conflicting catalog IDs: same input pools, labels, eligible candidates and scores. Five repertoire lists changed.",
+  "accepted_counts_order": [
+    "incorrect",
+    "correct"
+  ]
+}

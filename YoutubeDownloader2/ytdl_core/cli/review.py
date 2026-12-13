@@ -24,6 +24,8 @@ import json
 import shutil
 import subprocess
 import sys
+import threading
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -71,21 +73,24 @@ def _build_candidates(
     songs: dict[str, list[str]],
     only_suspects: bool,
 ) -> list[dict]:
-    """Return unverified files present on disk, suspects first."""
+    """Include unresolved searches and conflicts, even after a fingerprint hit."""
     scope = {f"{a}::{s}" for a, lst in songs.items() for s in (lst or [])}
     candidates: list[dict] = []
     for key, entry in state.get("downloads", {}).items():
         if scope and key not in scope:
             continue
-        if entry.get("fingerprint_verified"):
+        if (entry.get("fingerprint_verified") or entry.get("human_verified")) and not entry.get(
+            "decision_needs_review"
+        ):
             continue
         fp = entry.get("file_path")
-        if not fp:
-            continue
-        path = migrate_legacy_audio_path(Path(fp))
-        if not path.exists():
-            continue
-        entry["file_path"] = str(path)
+        path = migrate_legacy_audio_path(Path(fp)) if fp else None
+        if not path or not path.is_file():
+            if not entry.get("decision_needs_review"):
+                continue
+            path = None
+        else:
+            entry["file_path"] = str(path)
         suspect = bool(
             entry.get("decision_needs_review") or entry.get("fingerprint_confidence", 0) > 0
         )
@@ -164,7 +169,19 @@ def _update_state(
 
 
 def reject_recording(config, cand):
-    """Persist a request-scoped exclusion without deleting the downloaded file."""
+    save_feedback(config, cand, False)
+
+
+_feedback_lock = threading.Lock()
+
+
+def save_feedback(config, cand, accepted):
+    with _feedback_lock:
+        _save_feedback(config, cand, accepted)
+
+
+def _save_feedback(config, cand, accepted):
+    """Persist request-scoped feedback independently of replacements on disk."""
     path = Path(config.SELECTION_RULES_PATH)
     row = cand["entry"]
     if not media_id(row):
@@ -176,14 +193,39 @@ def reject_recording(config, cand):
         (k for k in rules if "::" in k and rule_key(*k.split("::", 1)) == normalized), cand["key"]
     )
     record = rules.setdefault(key, {})
-    if code not in record.setdefault("reject", []):
-        record["reject"].append(code)
-    if code in record.get("accept", []):
-        record["accept"].remove(code)
-    if record.get("youtube_id") == media_id(row):
+    choice, opposite = ("accept", "reject") if accepted else ("reject", "accept")
+    if code not in record.setdefault(choice, []):
+        record[choice].append(code)
+    if code in record.get(opposite, []):
+        record[opposite].remove(code)
+    channel_id = (
+        row.get("channel_id") or str(row.get("channel_url") or "").rstrip("/").split("/")[-1]
+    )
+    if channel_id:
+        record.setdefault("feedback_channels", {})[code] = channel_id
+    if not accepted and record.get("youtube_id") == media_id(row):
         record.pop("youtube_id")
+    event = {
+        "event": "feedback",
+        "time": datetime.now(timezone.utc).isoformat(),
+        "decision_id": row.get("decision_id"),
+        "artist": cand["artist"],
+        "song": cand["song"],
+        "media": code,
+        "accepted": accepted,
+        "channel_id": channel_id,
+        "training": row.get("selection_snapshot"),
+    }
+    record.setdefault("history", []).append(event)
     write_json_atomic(path, rules)
     config.SELECTION_RULES[normalized] = record
+    log = config.DECISION_CALIBRATION_LOG
+    if log:
+        try:
+            with open(log, "a", encoding="utf8") as handle:
+                handle.write(json.dumps(event, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
 
 
 def _run_fingerprint(dl: Any, path: Path, artist: str, song: str) -> tuple[bool, float, str]:
@@ -242,22 +284,25 @@ def _render(
     if not first:
         sys.stdout.write("\033[7A\033[J")
     entry, path = cand["entry"], cand["path"]
-    dur = _duration_of(path)
-    size = _format_bytes(path.stat().st_size)
+    dur = _duration_of(path) if path else 0
+    size = _format_bytes(path.stat().st_size) if path else "--"
     flag = " [red]SUSPECT[/red]" if cand["suspect"] else ""
     title = f"{cand['artist']} -- {cand['song']}"
     if len(title) > width:
         title = title[: width - 1] + "\u2026"
-    pstr = str(path)
+    pstr = str(path) if path else "No file. Retry [r] or skip [s]"
     if len(pstr) > width:
         pstr = "\u2026" + pstr[-(width - 1) :]
     console.print(
         f"[bold cyan]{idx + 1}/{total}[/bold cyan]  [bold]{title}[/bold]{flag}  "
         f"[dim]{format_duration(dur)} | {size}[/dim]"
     )
-    console.print(f"  [dim]{pstr}[/dim]")
+    console.print(f"  {pstr}", markup=False)
     if entry.get("source_title"):
         console.print(f"  {entry['source_title']} · {entry.get('channel') or '?'}", markup=False)
+    if "priority" in cand:
+        reason = ", ".join(cand["reasons"]) or "diversidad de artistas"
+        console.print(f"  Prioridad {cand['priority']:.2f} · {reason}", markup=False)
     console.print(f"  [yellow]fingerprint:[/yellow] {_fingerprint_text(entry)}")
     console.print(f"  [dim]{last_action}[/dim]")
     console.print()
@@ -281,10 +326,14 @@ def run_interactive_review(
     quality: str,
     only_suspects: bool = False,
     clip_seconds: int = 12,
+    active: bool = False,
 ) -> None:
     output_dir = Path(output_dir)
     state = load_state(output_dir, dl.config.STATE_FILE)
     candidates = _build_candidates(state, output_dir, fmt, songs, only_suspects)
+    if active:
+        from ..active_review import prioritize
+        candidates = prioritize(candidates, dl.config.SELECTION_RULES)
 
     if not candidates:
         console.print(
@@ -342,13 +391,22 @@ def run_interactive_review(
             _stop_player(player)
             player = None
 
+        if not cand["path"] and key in (b"a", b"d", b"l", b"x", b"f"):
+            last_action = "[yellow]No file available. Retry or skip.[/yellow]"
+            continue
         if key == b"a":
+            try:
+                save_feedback(dl.config, cand, True)
+            except (OSError, ValueError) as exc:
+                last_action = f"[red]{exc}[/red]"
+                continue
             _update_state(
                 output_dir,
                 cand["key"],
                 state_filename=dl.config.STATE_FILE,
                 status="verified",
-                fingerprint_verified=True,
+                human_verified=True,
+                decision_needs_review=False,
                 fingerprint_label="manual verify (listened)",
                 reviewed_media=f"{platform(cand['entry'])}:{media_id(cand['entry'])}",
             )
@@ -363,6 +421,7 @@ def run_interactive_review(
                     cand["key"],
                     state_filename=dl.config.STATE_FILE,
                     decision_needs_review=True,
+                    human_verified=False,
                     fingerprint_label="recording rejected manually",
                 )
             except (OSError, ValueError) as exc:
@@ -413,6 +472,8 @@ def run_interactive_review(
             _redownload(dl, cand["artist"], cand["song"], output_dir, fmt, quality)
             state = load_state(output_dir, dl.config.STATE_FILE)
             refreshed = _build_candidates(state, output_dir, fmt, songs, only_suspects)
+            if active:
+                refreshed = prioritize(refreshed, dl.config.SELECTION_RULES)
             try:
                 ni = next(k for k, c in enumerate(refreshed) if c["key"] == cand["key"])
                 cand = refreshed[ni]
@@ -425,6 +486,10 @@ def run_interactive_review(
             last_action = f"[cyan]Re-downloaded: {cand['song']}[/cyan]"
             first = True
         elif key == b"f":
+            rule = dl.config.SELECTION_RULES.get(rule_key(cand["artist"], cand["song"]), {})
+            if f"{platform(cand['entry'])}:{media_id(cand['entry'])}" in rule.get("reject", []):
+                last_action = "[yellow]Recording rejected manually. Accept or retry.[/yellow]"
+                continue
             ok, conf, title = _run_fingerprint(dl, cand["path"], cand["artist"], cand["song"])
             if ok:
                 _update_state(
@@ -433,6 +498,7 @@ def run_interactive_review(
                     state_filename=dl.config.STATE_FILE,
                     status="verified",
                     fingerprint_verified=True,
+                    decision_needs_review=False,
                     fingerprint_confidence=conf,
                     fingerprint_label=f"verified {conf:.0%} (re-run)",
                 )
@@ -498,11 +564,15 @@ def _regenerate_not_verified(
     for key, entry in state.get("downloads", {}).items():
         if scope and key not in scope:
             continue
-        if entry.get("fingerprint_verified"):
+        if (entry.get("fingerprint_verified") or entry.get("human_verified")) and not entry.get(
+            "decision_needs_review"
+        ):
             continue
         status = entry.get("status")
         fp = entry.get("file_path")
-        if status not in ("downloaded", "verified") or not fp:
+        if not entry.get("decision_needs_review") and (
+            status not in ("downloaded", "verified") or not fp
+        ):
             continue
         artist, song = key.split("::", 1)
         rows.append(
@@ -512,7 +582,9 @@ def _regenerate_not_verified(
                 "file_path": fp,
                 "fingerprint": entry.get("fingerprint_label") or "not attempted",
                 "composite_score": 0,
-                "suspect": bool(entry.get("fingerprint_confidence", 0) > 0),
+                "suspect": bool(
+                    entry.get("decision_needs_review") or entry.get("fingerprint_confidence", 0) > 0
+                ),
             }
         )
     rows.sort(key=lambda r: (not r["suspect"], r["artist"], r["song"]))

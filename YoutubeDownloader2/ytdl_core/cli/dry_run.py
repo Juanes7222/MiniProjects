@@ -15,6 +15,7 @@ from rich.console import Console
 from rich.table import Table
 
 from ..config import Config
+from ..editions import unresolved
 from ..search import search_all_sources, select_best_result
 from ..utils import format_duration
 
@@ -57,6 +58,7 @@ def dry_run_table(
     threshold = getattr(args, "score_threshold", config.SCORE_THRESHOLD_REJECT)
 
     for artist, song in pairs:
+        notes: list[str] = []
         found: Optional[dict] = None
         src_used: Optional[str] = None
 
@@ -64,11 +66,11 @@ def dry_run_table(
             artist,
             song,
             args.sources,
-            {**opts, "config": config},
+            {**opts, "config": config, "catalog_notes": notes},
             config=config,
             cache=not getattr(args, "no_cache", False),
         )
-        found, _ = select_best_result(
+        found, ranked = select_best_result(
             raw,
             artist,
             song,
@@ -80,7 +82,9 @@ def dry_run_table(
             args.max_duration,
             threshold,
         )
-        if found and (found.get("_edition_risk") or found.get("_language_required")):
+        if not found and ranked and ranked[0][1] >= threshold and unresolved(ranked[0][0]):
+            found = ranked[0][0]
+        if found and unresolved(found):
             tbl.add_row(
                 artist,
                 song,
@@ -123,7 +127,7 @@ def dry_run_table(
                 artist,
                 song,
                 "--",
-                "[red]No match found[/red]",
+                notes[0] if notes else "[red]No match found[/red]",
                 "--",
                 "--",
                 "--",

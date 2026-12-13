@@ -6,6 +6,7 @@ import json
 import math
 import re
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -30,6 +31,8 @@ def platform(row):
 def media_id(row):
     if row.get("id"):
         return str(row["id"])
+    if row.get("final_candidate_id"):
+        return str(row["final_candidate_id"])
     url = urlparse(row.get("webpage_url") or row.get("url") or "")
     if platform(row) == "youtube":
         return (parse_qs(url.query).get("v") or [url.path.rstrip("/").split("/")[-1]])[0]
@@ -46,7 +49,15 @@ def load_rules(path: Path) -> dict:
         artist, sep, song = key.partition("::")
         if not sep or not artist or not song or not isinstance(record, dict):
             raise ValueError(f"Invalid selection rule {key}")
-        for field in ("album", "language", "youtube_id", "channel_id"):
+        for field in (
+            "album",
+            "language",
+            "youtube_id",
+            "channel_id",
+            "artist_id",
+            "recording_id",
+            "reference_audio",
+        ):
             if field in record and not isinstance(record[field], str):
                 raise ValueError(f"Invalid {field} in {key}")
         if "youtube_id" in record and not re.fullmatch(r"[A-Za-z0-9_-]{11}", record["youtube_id"]):
@@ -55,9 +66,24 @@ def load_rules(path: Path) -> dict:
             values = record.get(field, [])
             if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
                 raise ValueError(f"Invalid {field} in {key}")
+        channels = record.get("feedback_channels", {})
+        if not isinstance(channels, dict) or any(
+            not isinstance(channel, str) for channel in channels.values()
+        ):
+            raise ValueError(f"Invalid channel feedback in {key}")
         if set(record.get("accept", [])) & set(record.get("reject", [])):
             raise ValueError(f"Contradictory feedback for {key}")
-        rules[rule_key(artist, song)] = record
+        if not isinstance(record.get("history", []), list) or any(
+            not isinstance(event, dict)
+            or not isinstance(event.get("media"), str)
+            or type(event.get("accepted")) is not bool
+            for event in record.get("history", [])
+        ):
+            raise ValueError(f"Invalid review history for {key}")
+        normalized = rule_key(artist, song)
+        if normalized in rules:
+            raise ValueError(f"Duplicate normalized selection rule {key}")
+        rules[normalized] = record
     return rules
 
 
@@ -104,10 +130,59 @@ def compatible_title(song, title):
     )
 
 
-def title_weights(rows, artist):
-    docs = [set(title_parts(artist, r.get("title") or "")[0].split()) for r in rows]
+def title_weights(rows, artist, repertoire=()):
+    if repertoire:
+        return repertoire_weights(artist, tuple(repertoire))
+    titles = [
+        r.get("title") or ""
+        for r in rows
+        if not r.get("artists") or any(credit_match(artist, a) for a in r["artists"])
+    ]
+    return repertoire_weights(artist, tuple(titles))
+
+
+@lru_cache(maxsize=128)
+def repertoire_weights(artist, titles):
+    docs = [set(t.split()) for t in {title_parts(artist, title)[0] for title in titles} if t]
     freq = Counter(word for words in docs for word in words)
     return {word: 1 + math.log((len(docs) + 1) / (n + 1)) for word, n in freq.items()}
+
+
+def guest(text):
+    match = re.search(r"(?:^|\s|[(\[])\s*(?:feat(?:uring)?\.?|ft\.?)\s+([^)\]]+)", text, re.I)
+    return norm(match[1]) if match else ""
+
+
+def role_conflict(row, artist, song, rule):
+    names = row.get("artists") or []
+    ids = row.get("artist_ids") or []
+    requested = guest(song) or guest(artist)
+    actual = guest(row.get("title") or "")
+    target = norm(strip_featuring(artist))
+    if actual and target == actual:
+        return "guest_only"
+    if requested and actual and requested != actual:
+        return "different_guest"
+    if requested and not actual and not any(credit_match(requested, n) for n in names):
+        return "unconfirmed_guest"
+    if rule.get("artist_id") and not ids and not row.get("_validated_channel"):
+        return "unconfirmed_artist_id"
+    if rule.get("artist_id") and ids and rule["artist_id"] not in ids:
+        return "different_artist_id"
+    roles = row.get("artist_roles") or []
+    positions = [i for i, n in enumerate(names) if credit_match(artist, n)]
+    if rule.get("artist_id") and len(ids) == len(names) and ids:
+        positions = [i for i in positions if ids[i] == rule["artist_id"]]
+        if not positions:
+            return "different_artist_id"
+    role = norm(roles[positions[0]]) if positions and len(roles) == len(names) else ""
+    if role in {"composer", "songwriter", "publisher", "guest", "featured", "producer"}:
+        return "not_lead"
+    row["_role_risk"] = bool(
+        positions and 0 not in positions and role not in {"lead", "co lead", "primary", "main"}
+    )
+    row["_artist_credit"] = bool(positions and not row["_role_risk"])
+    return ""
 
 
 def evidence(row, artist, song, weights, rule):
@@ -148,6 +223,12 @@ def evidence(row, artist, song, weights, rule):
         row["_confirmed"] = True
     if row["_confirmed"]:
         return ""
+    if reason := role_conflict(row, artist, song, rule):
+        return reason
+    if rule.get("recording_id") and row.get("recording_id") != rule["recording_id"]:
+        if row.get("recording_id"):
+            return "different_recording"
+        row["_required_recording"] = rule["recording_id"]
     if rule.get("album") and norm(row.get("album") or "") != norm(rule["album"]):
         return "unconfirmed_album"
     language = rule.get("language")
@@ -182,7 +263,6 @@ def evidence(row, artist, song, weights, rule):
     similarity = fuzz.ratio(target, main) / 100
     coverage = weight(wanted & actual) / max(1, weight(wanted | actual))
     row["_title_similarity"] = round(0.65 * similarity + 0.35 * coverage, 5)
-    row["_artist_credit"] = explicit
     row["_edition_risk"] = bool(
         (
             alias
@@ -191,6 +271,12 @@ def evidence(row, artist, song, weights, rule):
             and remove_matching_noise(_DECORATION.sub("", norm(alias))).strip()
         )
     )
+    if re.search(
+        r"\b(?:japones|portugues|ingles|japanese|portuguese|english|en otro idioma)\b", album
+    ):
+        row["_language_hint"] = True
+        if not (rule.get("album") or rule.get("language") or album in target):
+            row["_edition_risk"] = True
     if similarity < 0.84 and coverage < 0.74:
         return "weak_title"
     if wanted != actual and (wanted < actual or actual < wanted) and not VERSION_WORDS.search(main):

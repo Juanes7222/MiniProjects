@@ -155,9 +155,11 @@ def normalize_title(title: str) -> str:
     if not title:
         return ""
     nfkd = unicodedata.normalize("NFKD", title)
-    ascii_title = nfkd.encode("ascii", "ignore").decode("ascii")
+    # Fold Latin accents, preserving scripts and phonetic marks in other languages.
+    folded = "".join(c for c in nfkd if not "\u0300" <= c <= "\u036f")
+    unicode_title = unicodedata.normalize("NFC", folded)
 
-    cleaned = re.sub(r"[\(\)\[\]\{\}\-\|\\\/,.:;!?_~*+^=]", " ", ascii_title)
+    cleaned = re.sub(r"[\(\)\[\]\{\}\-\|\\\/,.:;!?¡¿—–。！？、_~*+^=]", " ", unicode_title)
 
     return " ".join(cleaned.lower().split()).strip()
 

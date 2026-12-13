@@ -214,10 +214,17 @@ class Config:
 
     # --- Search fan-out and cache -------------------------------------------
     LANGUAGE_MODEL: str = ""
+    AUDIO_MODELS: str = ""
+    AUDIO_PYTHON: str = ""
+    AUDIO_LANGUAGE: str = ""
     SELECTION_RANKER: dict = field(default_factory=dict)
+    ACCEPTANCE_CALIBRATION: dict = field(default_factory=dict)
     SELECTION_RULES_PATH: str = "selection-rules.json"
     SELECTION_RULES: dict[str, dict] = field(default_factory=dict)
     SEARCH_RRF_K: int = 30
+    DEEP_SEARCH: bool = False
+    ARTIST_REPERTOIRE: dict[str, list[str]] = field(default_factory=dict)
+    ARTIST_INDEX: dict[str, dict] = field(default_factory=dict)
     FP_RISK_MARGIN: int = 8
     SEARCH_VARIANT_FANOUT: int = 3
     SEARCH_CACHE_TTL: float = 7 * 24 * 3600.0

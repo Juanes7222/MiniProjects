@@ -19,7 +19,7 @@ from typing import Callable, Optional
 
 import acoustid
 import mutagen
-from rapidfuzz import fuzz
+from .matching import compatible_title, credit_match, guest, rule_key
 
 from .cache import caches
 from .config import Config
@@ -164,7 +164,7 @@ class FingerprintCache:
 
     @staticmethod
     def _key(url: str, artist: str, song: str) -> str:
-        return caches.get("fingerprint").make_key(url, artist.lower(), song.lower())
+        return caches.get("fingerprint").make_key("recording-v2", url, artist.lower(), song.lower())
 
     def get(self, url: str, artist: str, song: str) -> Optional[FingerprintVerdict]:
         if not self._cache.enabled or not url:
@@ -238,33 +238,35 @@ def _interruptible_sleep(seconds: float, circuit_breaker: AcoustIDCircuitBreaker
 
 
 def _score_matches(results, artist: str, song: str, config: Config, on_info, on_recording=None) -> tuple[bool, float, str]:
-    """Pick the best AcoustID result for the requested artist and song."""
-    best_conf = 0.0
-    best_title = ""
-    for score, _rec_id, title, a in results:
+    """Compare all strong hits, including conflicting recordings, before accepting."""
+    required = config.SELECTION_RULES.get(rule_key(artist, song), {}).get("recording_id")
+    requested_guest = guest(song) or guest(artist)
+    matches, conflicts = [], []
+    for score, rec_id, title, name in results:
         if score < config.FINGERPRINT_MIN_CONFIDENCE:
             continue
-        a_sim = fuzz.token_sort_ratio(_artist_stem(artist).lower(), _artist_stem(a).lower())
-        t_sim = fuzz.token_sort_ratio(song.lower(), (title or "").lower())
-        if a_sim > 75 and t_sim > 75:
-            if on_info:
-                on_info(
-                    f"[green]Fingerprint match: '{a} - {title}' "
-                    f"with confidence {score:.2f} "
-                    f"(artist sim: {a_sim}, title sim: {t_sim})[/green]"
-                )
-            if on_recording and _rec_id:
-                on_recording(_rec_id)
-            return True, score, title or ""
-        if score > best_conf:
-            best_conf = score
-            best_title = f"{a} -- {title}"
-            if on_info:
-                on_info(
-                    f"[yellow]Best match found: {best_title} "
-                    f"(confidence: {best_conf:.2f})[/yellow]"
-                )
-    return False, best_conf, best_title
+        if (credit_match(artist, name or "") and compatible_title(song, title or "")
+                and (not requested_guest or requested_guest in (guest(title or ""), guest(name or "")))
+                and (not required or required == rec_id)):
+            matches.append((score, rec_id or "", title or ""))
+        else:
+            conflicts.append((score, f"{name} -- {title}"))
+    if conflicts and (not matches or max(conflicts)[0] >= max(matches)[0] - 0.05):
+        confidence, label = max(conflicts)
+        if on_info:
+            on_info(f"Conflicting AcoustID recording: {label}")
+        return False, confidence, label
+    if not matches:
+        return False, 0.0, ""
+    confidence, rec_id, title = max(matches)
+    close_ids = {rid for score, rid, _ in matches if score >= confidence - 0.05 and rid}
+    if len(close_ids) > 1:
+        return False, confidence, "Multiple possible recording IDs"
+    if on_recording and rec_id:
+        on_recording(rec_id)
+    if on_info:
+        on_info(f"Fingerprint match: {artist} - {title} ({confidence:.2f})")
+    return True, confidence, title
 
 
 def _lookup(

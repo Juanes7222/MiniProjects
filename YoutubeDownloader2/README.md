@@ -125,17 +125,23 @@ flag and nothing else. Decider also runs without an NVIDIA card, which Kev does
 not; that is the case to reach for it on.
 
 The CLI uses the heuristic unless a provider flag is set. The scored search path
-uses recording contract v4. It asks about the main title and lead performer,
-then asks about language and performance type only when there is evidence
-to interpret. A near tie can trigger one additional comparison with options to
-abstain. Four candidates need 8–17 questions. `--decision-questions` sets the
-per-evaluation budget (minimum 4). Historical v3 payloads without the new
-evidence fields remain replayable through the library.
+uses recording contract v6. It asks about the main title and the artist’s role,
+then checks language, vocals, release and length when the metadata warrants it.
+A close comparison presents the two finalists in both orders in one extra
+request. Inconsistent or inconclusive votes leave the decision for review.
+Four fully evaluated candidates use 8–26 questions per run, including any
+comparison. `--decision-questions` sets the budget per run (default 32, minimum
+4). Historical v3 payloads remain replayable through the library.
 
 The decision score is a bounded ranking signal. The JSON field
 `decision_probability` keeps its historical name for compatibility.
 `calibrated_probability` is only populated by a separately trained ranker.
 An explicit veto remains in force across automatic fallback attempts.
+Release conflicts trigger review when the available evidence cannot resolve them.
+The selector keeps Unicode aliases and guest credits, distinguishes reissues
+from incompatible releases and checks strong AcoustID conflicts across hits.
+Use `--decision-calibration-log` to link selection, outcome and manual feedback
+events by `decision_id`. Review events use the log configured for the review session.
 
 `--decision-threshold` and `--decision-runs` apply to whichever model is in use.
 
@@ -148,6 +154,22 @@ cleanly and then never return.
 are the former per-provider names. They still work and now say
 `--decision-runs`, `--decision-threshold` and `--decision-timeout`; the old ones
 warn once and will go away.
+
+The [v6 evaluation](PREGUNTAS_V6.md) compares adaptive questions with v5
+using local Kev and Decider. The [v5 evaluation](SELECCION_V5.md) includes
+the album retrieval experiment, known limitations and replay commands.
+
+The [phase 3 evaluation](APRENDIZAJE_FASE3.md) covers global rank fusion,
+local catalogue recovery, artist-disjoint training, and acceptance calibration.
+The CLI uses `artist-index.local.json` when present. Use `--artist-index PATH`
+to supply a different catalogue or `--no-artist-index` to skip it. The index
+provides title frequencies and album tracks for unresolved searches.
+
+The [phase 4 evaluation](FASE4.md) includes a portable LambdaMART ranker,
+local HDemucs and Whisper checks, and an optional active review queue.
+Use `--selection-ranker ranker.lambdamart.experimental.json` to try grouped
+ranking. Use `--review --active-review` to prioritize uncertain cases and
+spread the listening budget across artists. Each feature is opt-in.
 
 ## Recording preferences and review
 
@@ -162,7 +184,15 @@ ytdl --file song.json --decider --decision-calibration-log decisions.jsonl
 The CLI reads `selection-rules.json` in the working directory when present.
 Use `--selection-rules PATH` to select another file. In `--review`, press
 `x` to exclude that upload for this artist and song while keeping the file.
-Remove the exclusion from the JSON to undo it. A rule can look like this.
+Use `a` to record a human confirmation independently of fingerprint verification.
+Review also lists unresolved requests without a local file for retry or skip.
+Channel feedback remains scoped to the artist and upload after a replacement.
+The rules file retains the history of manual decisions and available feature
+snapshots. Training uses the latest explicit label per request and recording.
+Keep a copy of this file when moving the library. A compatible human calibration
+loaded with `--acceptance-calibration PATH` reports `acceptance_probability`
+without changing any decision gates.
+A rule can look like this.
 
 ```json
 {
@@ -174,6 +204,7 @@ Remove the exclusion from the JSON to undo it. A rule can look like this.
 ```
 
 Optional fields include an exact `youtube_id`, a validated `channel_id`,
+YouTube Music `artist_id`, MusicBrainz `recording_id`,
 an `accept` list of confirmed recordings and a `language` code such as
 `es`. A pin or confirmation overrides automatic metadata filters, including
 the album preference. A rejection wins over a pin. Without an exact album
@@ -188,8 +219,37 @@ whole file. Both must agree with the request at 0.75 or higher. Without a
 usable model or enough voice evidence the candidate remains unconfirmed.
 This feature can abstain frequently on music.
 
+For a stricter check, `--audio-models DIR` separates vocals and estimates
+language on up to 90 seconds of audio. The folder must contain
+`hdemucs_high_trained.pt` and a complete local `whisper-small` model.
+`--audio-python PATH` runs inference with a separate interpreter.
+`--audio-language es` sets a default for vocal tracks. Per-song language rules
+take precedence. An optional `reference_audio` rule points to a trusted local
+recording for a Chromaprint comparison and requires `--audio-models`.
+Missing or inconclusive required evidence sends the candidate to review.
+Use `--skip-fingerprint` to disable the separate AcoustID lookup when using
+local audio only. A metadata dry run never inspects audio.
+
 See [the evaluation notes](PRUEBAS_SELECCION.md) for the replay tool, training
 format and measured limitations.
+
+### Unresolved titles and possible playlist errors
+
+Use `--deep-search` with YouTube to browse an artist's releases when a
+regular search lacks a confident match. This is optional because the first
+scan can make one request per release (up to 40) plus artist lookups.
+The downloader caches complete scans for 30 days. A track must match the
+lead artist's name and ID. An album name or part of a medley can explain
+a missing title without authorizing a substitution.
+
+```powershell
+ytdl --file tests/pending_songs.json --dry-run --sources youtube --deep-search
+python -m tools.review_titles tests/pending_songs.json --playlist song.json --hint "musica cristiana"
+```
+
+The second command also searches by title and reports other credited artists
+from your playlist, including possible duplicates. These suggestions never
+enter the download queue. See the [seven-song review](REVISION_PENDIENTES.md).
 
 ## Downloads
 

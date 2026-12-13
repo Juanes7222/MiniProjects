@@ -22,8 +22,9 @@ from .config import (
     DEFAULT_SOFT_TERMS,
     Config,
 )
+from .editions import assess_editions, unresolved
 from .learned import predict
-from .matching import evidence, rule_key, title_weights
+from .matching import evidence, media_id, platform, rule_key, title_weights
 from .utils import (
     PhraseMatcher,
     normalize_title,
@@ -330,10 +331,22 @@ def rank_results(
 
     context = build_query_context(artist, song, config)
     scored = []
-    weights = title_weights(valid, artist)
+    key = normalize_title(artist)
+    titles = config.ARTIST_INDEX.get(key, {}).get("titles") or config.ARTIST_REPERTOIRE.get(key)
+    weights = title_weights(valid, artist, titles)
     rule = config.SELECTION_RULES.get(rule_key(artist, song), {})
     for raw in valid:
         entry = dict(raw)
+        entry["_reference_duration"] = mb_duration_seconds
+        for key in (
+            "_role_risk",
+            "_required_recording",
+            "_review_reason",
+            "_release_conflict",
+            "_language_hint",
+            "_edition_risk",
+        ):
+            entry.pop(key, None)
         score, breakdown = score_youtube_result(
             entry,
             artist,
@@ -352,6 +365,15 @@ def rank_results(
                 score, breakdown = -9999, {"hard_reject_" + conflict: -9999}
         elif score > -9999:
             breakdown["title_specificity"] = round(40 * (entry["_title_similarity"] - 1))
+            if entry.get("_reference_album") and normalize_title(
+                entry.get("album") or ""
+            ) == normalize_title(entry["_reference_album"]):
+                breakdown["reference_album"] = 25
+            reference_id = rule.get("recording_id") or entry.get("_reference_recording")
+            if reference_id and reference_id == entry.get("recording_id"):
+                breakdown["reference_recording"] = 50
+            if entry.get("_role_risk"):
+                breakdown["uncertain_lead"] = -35
             if entry.get("_edition_risk"):
                 breakdown["edition_uncertain"] = -15
             if entry.get("_rrf"):
@@ -363,6 +385,7 @@ def rank_results(
             ) and "remaster" not in normalize_title(song + " " + rule.get("album", "")):
                 breakdown["alternate_master"] = -25
             score = sum(breakdown.values())
+        entry["_candidate_edition_risk"] = bool(entry.get("_edition_risk"))
         entry["_score_breakdown"] = breakdown
         if (
             config.SELECTION_RANKER
@@ -377,6 +400,8 @@ def rank_results(
         entry["_composite_score"] = score
         scored.append((entry, score, breakdown))
 
+    # Deterministic only for equivalent scores. Different releases still need proof.
+    scored.sort(key=lambda item: (platform(item[0]), media_id(item[0])))
     scored.sort(
         key=lambda x: (x[1], x[0].get("_title_similarity", 0), x[0].get("_rrf", 0)), reverse=True
     )
@@ -388,7 +413,6 @@ def rank_results(
             for j in (i - 1, i + 1)
             if 0 <= j < len(scored)
         )
-        entry["_fp_risk"] = (
-            close or entry.get("_edition_risk") or entry.get("_title_similarity", 0) < 0.88
-        )
+        entry["_fp_risk"] = close or unresolved(entry) or entry.get("_title_similarity", 0) < 0.88
+    assess_editions(scored, config.SCORE_THRESHOLD_REJECT, config.FP_RISK_MARGIN)
     return scored

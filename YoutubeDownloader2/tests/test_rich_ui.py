@@ -46,7 +46,7 @@ def test_candidate_table_separates_jev_and_heuristic_scores():
 
     assert "Jev" in text
     assert "Heur." in text
-    assert "74% x3" in text
+    assert "74/100 x3" in text
     assert "140" in text
     assert ">1" not in text
 
@@ -123,7 +123,7 @@ def test_unstable_candidate_is_flagged():
     events.on_candidates_scored("Artist", "Song", [(entry, 74, entry["_score_breakdown"])])
     text = console.export_text()
 
-    assert "74%?" in text
+    assert "74/100?" in text
     assert "Jev spread 34%" in text
 
 
@@ -179,7 +179,7 @@ def test_summary_marks_unstable_result():
     events.on_session_complete([result], 1.0)
     text = console.export_text()
 
-    assert "81%" in text
+    assert "81/100" in text
     assert "spread 22%" in text
 
 

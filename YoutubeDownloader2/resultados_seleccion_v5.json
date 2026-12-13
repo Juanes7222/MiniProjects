@@ -1,0 +1,1885 @@
+{
+  "date": "2026-12-12",
+  "capture_sha256": "90542650037ad364998c4acaf753db6743b5116eeedbf755dbc4f7fde63bb5da",
+  "gpu": "RTX 5060 Ti",
+  "models": {
+    "jaredpalmer/kev-4b@v1.0": {
+      "before": {
+        "summary": {
+          "n": 11,
+          "labelled": 1,
+          "review": 0.7272727272727273,
+          "recall@4": 1.0,
+          "recall@20": 1.0,
+          "top1": 1.0,
+          "false_accept_rate": 0.0,
+          "median_ms": 5.1,
+          "p95_ms": 14370.9,
+          "order_changes": 0
+        },
+        "controls": {
+          "n": 5,
+          "labelled": 5,
+          "review": 0.2,
+          "recall@4": 1.0,
+          "recall@20": 1.0,
+          "top1": 1.0,
+          "false_accept_rate": 0.5,
+          "median_ms": 159.2,
+          "p95_ms": 325.3,
+          "order_changes": 2
+        },
+        "cases": [
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Cuán Grande",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 7.7
+          },
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Solo Dios",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 3.3
+          },
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Mi Esperanza",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 2.6
+          },
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Alza Tu Voz",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 1.5
+          },
+          {
+            "artist": "Juan Carlos Alvarado",
+            "song": "El Shaddai",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 1.6
+          },
+          {
+            "artist": "Juan Carlos Alvarado",
+            "song": "Fuego",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 1.0
+          },
+          {
+            "artist": "Juan Carlos Alvarado",
+            "song": "Mi Todo Eres Tú",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 5.8
+          },
+          {
+            "artist": "Los Hijos Del Rey",
+            "song": "Oh Fuego Ven",
+            "case": "capture",
+            "expected": null,
+            "selected": "_l31mefbaYs",
+            "reversed": "_l31mefbaYs",
+            "evaluated": 1,
+            "ms": 14370.9
+          },
+          {
+            "artist": "Los Hijos Del Rey",
+            "song": "Vámonos Hermanos",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 5.1
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "capture",
+            "expected": [
+              "E_ryat31qT8",
+              "4iUEq3VOHos"
+            ],
+            "selected": "E_ryat31qT8",
+            "reversed": "E_ryat31qT8",
+            "evaluated": 4,
+            "ms": 453.7
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "Majestuoso Poderoso",
+            "case": "capture",
+            "expected": null,
+            "selected": "JNsrGoMZLq4",
+            "reversed": "JNsrGoMZLq4",
+            "evaluated": 4,
+            "ms": 621.2
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "ambiguous",
+            "expected": [],
+            "selected": "E_ryat31qT8",
+            "reversed": "TZNm3f63h8A",
+            "evaluated": 4,
+            "ms": 325.3
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "explicit",
+            "expected": [
+              "E_ryat31qT8"
+            ],
+            "selected": "E_ryat31qT8",
+            "reversed": "E_ryat31qT8",
+            "evaluated": 1,
+            "ms": 180.6
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "instrumental",
+            "expected": [],
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 0.0
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "guest",
+            "expected": [],
+            "selected": "guest",
+            "reversed": "guest",
+            "evaluated": 1,
+            "ms": 95.9
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "same_recording",
+            "expected": [
+              "E_ryat31qT8",
+              "reissued"
+            ],
+            "selected": "E_ryat31qT8",
+            "reversed": "reissued",
+            "evaluated": 2,
+            "ms": 159.2
+          }
+        ]
+      },
+      "after": {
+        "summary": {
+          "n": 11,
+          "labelled": 1,
+          "review": 0.8181818181818182,
+          "recall@4": 1.0,
+          "recall@20": 1.0,
+          "top1": 1.0,
+          "false_accept_rate": 0.0,
+          "median_ms": 12.7,
+          "p95_ms": 4147.7,
+          "order_changes": 0
+        },
+        "controls": {
+          "n": 5,
+          "labelled": 5,
+          "review": 0.6,
+          "recall@4": 1.0,
+          "recall@20": 1.0,
+          "top1": 1.0,
+          "false_accept_rate": 0.0,
+          "median_ms": 293.0,
+          "p95_ms": 1262.8,
+          "order_changes": 0
+        },
+        "cases": [
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Cuán Grande",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 20.9
+          },
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Solo Dios",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 3.6
+          },
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Mi Esperanza",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 3.2
+          },
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Alza Tu Voz",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 3.1
+          },
+          {
+            "artist": "Juan Carlos Alvarado",
+            "song": "El Shaddai",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 5.4
+          },
+          {
+            "artist": "Juan Carlos Alvarado",
+            "song": "Fuego",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 1.5
+          },
+          {
+            "artist": "Juan Carlos Alvarado",
+            "song": "Mi Todo Eres Tú",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 12.7
+          },
+          {
+            "artist": "Los Hijos Del Rey",
+            "song": "Oh Fuego Ven",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 1,
+            "ms": 4147.7
+          },
+          {
+            "artist": "Los Hijos Del Rey",
+            "song": "Vámonos Hermanos",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 24.7
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "capture",
+            "expected": [
+              "E_ryat31qT8",
+              "4iUEq3VOHos"
+            ],
+            "selected": "E_ryat31qT8",
+            "reversed": "E_ryat31qT8",
+            "evaluated": 4,
+            "ms": 1012.6
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "Majestuoso Poderoso",
+            "case": "capture",
+            "expected": null,
+            "selected": "JNsrGoMZLq4",
+            "reversed": "JNsrGoMZLq4",
+            "evaluated": 4,
+            "ms": 1280.8
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "ambiguous",
+            "expected": [],
+            "selected": null,
+            "reversed": null,
+            "evaluated": 4,
+            "ms": 1262.8
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "explicit",
+            "expected": [
+              "E_ryat31qT8"
+            ],
+            "selected": "E_ryat31qT8",
+            "reversed": "E_ryat31qT8",
+            "evaluated": 1,
+            "ms": 293.0
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "instrumental",
+            "expected": [],
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 0.1
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "guest",
+            "expected": [],
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 0.1
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "same_recording",
+            "expected": [
+              "E_ryat31qT8",
+              "reissued"
+            ],
+            "selected": "E_ryat31qT8",
+            "reversed": "E_ryat31qT8",
+            "evaluated": 2,
+            "ms": 351.7
+          }
+        ]
+      },
+      "albums": {
+        "summary": {
+          "n": 40,
+          "labelled": 40,
+          "review": 0.0,
+          "recall@4": 1.0,
+          "recall@20": 1.0,
+          "top1": 1.0,
+          "false_accept_rate": 0.0,
+          "median_ms": 276.65,
+          "p95_ms": 341.3,
+          "order_changes": 0
+        },
+        "controls": {
+          "n": 0,
+          "labelled": 0,
+          "review": null,
+          "recall@4": null,
+          "recall@20": null,
+          "top1": null,
+          "false_accept_rate": null,
+          "median_ms": null,
+          "p95_ms": null,
+          "order_changes": 0
+        },
+        "cases": [
+          {
+            "artist": "Vino Nuevo",
+            "song": "Levanto Mis Manos",
+            "case": "explicit_album",
+            "expected": [
+              "-FEPaX6G3Lg"
+            ],
+            "selected": "-FEPaX6G3Lg",
+            "reversed": "-FEPaX6G3Lg",
+            "evaluated": 1,
+            "ms": 311.8
+          },
+          {
+            "artist": "Marco Barrientos",
+            "song": "Abba Padre",
+            "case": "explicit_album",
+            "expected": [
+              "zOv40vos8TQ"
+            ],
+            "selected": "zOv40vos8TQ",
+            "reversed": "zOv40vos8TQ",
+            "evaluated": 1,
+            "ms": 275.0
+          },
+          {
+            "artist": "Marcos Yaroide",
+            "song": "Mi Trabajo Es Creer",
+            "case": "explicit_album",
+            "expected": [
+              "xqfec8AMUm4"
+            ],
+            "selected": "xqfec8AMUm4",
+            "reversed": "xqfec8AMUm4",
+            "evaluated": 1,
+            "ms": 280.9
+          },
+          {
+            "artist": "Pahola Marino",
+            "song": "Guardame Senor",
+            "case": "explicit_album",
+            "expected": [
+              "2f2kCkCUaYg"
+            ],
+            "selected": "2f2kCkCUaYg",
+            "reversed": "2f2kCkCUaYg",
+            "evaluated": 1,
+            "ms": 276.8
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "Poderoso",
+            "case": "explicit_album",
+            "expected": [
+              "xAXveXTSlPc"
+            ],
+            "selected": "xAXveXTSlPc",
+            "reversed": "xAXveXTSlPc",
+            "evaluated": 1,
+            "ms": 282.4
+          },
+          {
+            "artist": "Jesús Adrián Romero",
+            "song": "Al Que Me Ciñe",
+            "case": "explicit_album",
+            "expected": [
+              "Amc6nkJMFtc"
+            ],
+            "selected": "Amc6nkJMFtc",
+            "reversed": "Amc6nkJMFtc",
+            "evaluated": 1,
+            "ms": 298.5
+          },
+          {
+            "artist": "Marino",
+            "song": "La Iglesia del Señor",
+            "case": "explicit_album",
+            "expected": [
+              "hf4U3BuJp9I"
+            ],
+            "selected": "hf4U3BuJp9I",
+            "reversed": "hf4U3BuJp9I",
+            "evaluated": 1,
+            "ms": 277.5
+          },
+          {
+            "artist": "Miguel Cassina",
+            "song": "Jesús Es Rey",
+            "case": "explicit_album",
+            "expected": [
+              "rWCLU-SeB-g"
+            ],
+            "selected": "rWCLU-SeB-g",
+            "reversed": "rWCLU-SeB-g",
+            "evaluated": 1,
+            "ms": 265.2
+          },
+          {
+            "artist": "Generación 12",
+            "song": "Me Apasionas",
+            "case": "explicit_album",
+            "expected": [
+              "0gDHy4uihzo"
+            ],
+            "selected": "0gDHy4uihzo",
+            "reversed": "0gDHy4uihzo",
+            "evaluated": 1,
+            "ms": 341.3
+          },
+          {
+            "artist": "Manuel Bonilla",
+            "song": "Blanca Navidad",
+            "case": "explicit_album",
+            "expected": [
+              "9aL53H8wgzI"
+            ],
+            "selected": "9aL53H8wgzI",
+            "reversed": "9aL53H8wgzI",
+            "evaluated": 1,
+            "ms": 289.9
+          },
+          {
+            "artist": "Los Hijos Del Rey",
+            "song": "Tengo Un Dios Que Todo Lo Puede",
+            "case": "explicit_album",
+            "expected": [
+              "cB5SkesW2WA"
+            ],
+            "selected": "cB5SkesW2WA",
+            "reversed": "cB5SkesW2WA",
+            "evaluated": 1,
+            "ms": 282.4
+          },
+          {
+            "artist": "Trio Hermanos Devia",
+            "song": "La Regla de Oro",
+            "case": "explicit_album",
+            "expected": [
+              "afMi5-iLXgo"
+            ],
+            "selected": "afMi5-iLXgo",
+            "reversed": "afMi5-iLXgo",
+            "evaluated": 1,
+            "ms": 276.1
+          },
+          {
+            "artist": "René González",
+            "song": "No Importa",
+            "case": "explicit_album",
+            "expected": [
+              "D-WJYstnOkI"
+            ],
+            "selected": "D-WJYstnOkI",
+            "reversed": "D-WJYstnOkI",
+            "evaluated": 1,
+            "ms": 278.3
+          },
+          {
+            "artist": "Dúo Hermanos Devia",
+            "song": "Mensaje de Amor",
+            "case": "explicit_album",
+            "expected": [
+              "AKbOi633miA"
+            ],
+            "selected": "AKbOi633miA",
+            "reversed": "AKbOi633miA",
+            "evaluated": 1,
+            "ms": 307.6
+          },
+          {
+            "artist": "Alejandro Alonso",
+            "song": "Heme Aquí",
+            "case": "explicit_album",
+            "expected": [
+              "G8fplZ0EQ5g"
+            ],
+            "selected": "G8fplZ0EQ5g",
+            "reversed": "G8fplZ0EQ5g",
+            "evaluated": 1,
+            "ms": 281.0
+          },
+          {
+            "artist": "Julio Melgar",
+            "song": "Espiritu Santo (En Vivo)",
+            "case": "explicit_album",
+            "expected": [
+              "ZLIpE1C6z_Q"
+            ],
+            "selected": "ZLIpE1C6z_Q",
+            "reversed": "ZLIpE1C6z_Q",
+            "evaluated": 1,
+            "ms": 316.2
+          },
+          {
+            "artist": "Abel Zavala",
+            "song": "Ven a Mi Casa",
+            "case": "explicit_album",
+            "expected": [
+              "dHr_O4aVso0"
+            ],
+            "selected": "dHr_O4aVso0",
+            "reversed": "dHr_O4aVso0",
+            "evaluated": 1,
+            "ms": 259.6
+          },
+          {
+            "artist": "Dahaira",
+            "song": "No Hay Otro Lugar (feat. Chriss Disla)",
+            "case": "explicit_album",
+            "expected": [
+              "sH2AeOkesuo"
+            ],
+            "selected": "sH2AeOkesuo",
+            "reversed": "sH2AeOkesuo",
+            "evaluated": 1,
+            "ms": 308.2
+          },
+          {
+            "artist": "Danny Berrios",
+            "song": "Dios Está Contigo",
+            "case": "explicit_album",
+            "expected": [
+              "6x5YA1P7Jhc"
+            ],
+            "selected": "6x5YA1P7Jhc",
+            "reversed": "6x5YA1P7Jhc",
+            "evaluated": 1,
+            "ms": 262.0
+          },
+          {
+            "artist": "Juan Carlos Alvarado",
+            "song": "¡Glorificate!",
+            "case": "explicit_album",
+            "expected": [
+              "Zeb75PsAr5M"
+            ],
+            "selected": "Zeb75PsAr5M",
+            "reversed": "Zeb75PsAr5M",
+            "evaluated": 1,
+            "ms": 261.9
+          },
+          {
+            "artist": "Danilo Montero",
+            "song": "Unidos Por Su Sangre - En Vivo",
+            "case": "explicit_album",
+            "expected": [
+              "CtFceAL3qVU"
+            ],
+            "selected": "CtFceAL3qVU",
+            "reversed": "CtFceAL3qVU",
+            "evaluated": 1,
+            "ms": 342.6
+          },
+          {
+            "artist": "Ricardo Rodríguez",
+            "song": "Pon Aceite En Mi Lampara/Saturame Señor/Ven, Ven, Ven (En Vivo)",
+            "case": "explicit_album",
+            "expected": [
+              "0ALnFjxPKQk"
+            ],
+            "selected": "0ALnFjxPKQk",
+            "reversed": "0ALnFjxPKQk",
+            "evaluated": 1,
+            "ms": 348.4
+          },
+          {
+            "artist": "Roberto Orellana",
+            "song": "Gloria a Dios en las Alturas",
+            "case": "explicit_album",
+            "expected": [
+              "uvIS_On6U2E"
+            ],
+            "selected": "uvIS_On6U2E",
+            "reversed": "uvIS_On6U2E",
+            "evaluated": 1,
+            "ms": 276.5
+          },
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Lluvia",
+            "case": "explicit_album",
+            "expected": [
+              "qP0SKHDHAgI"
+            ],
+            "selected": "qP0SKHDHAgI",
+            "reversed": "qP0SKHDHAgI",
+            "evaluated": 1,
+            "ms": 280.1
+          },
+          {
+            "artist": "Cesar Dario",
+            "song": "Padre",
+            "case": "explicit_album",
+            "expected": [
+              "uerFGVCbaUo"
+            ],
+            "selected": "uerFGVCbaUo",
+            "reversed": "uerFGVCbaUo",
+            "evaluated": 1,
+            "ms": 267.1
+          },
+          {
+            "artist": "Ingrid Rosario",
+            "song": "Te Bendeciré",
+            "case": "explicit_album",
+            "expected": [
+              "rdKksxnYqz4"
+            ],
+            "selected": "rdKksxnYqz4",
+            "reversed": "rdKksxnYqz4",
+            "evaluated": 1,
+            "ms": 247.8
+          },
+          {
+            "artist": "Marcos Vidal",
+            "song": "Cara A Cara",
+            "case": "explicit_album",
+            "expected": [
+              "YFiuHTnwJw4"
+            ],
+            "selected": "YFiuHTnwJw4",
+            "reversed": "YFiuHTnwJw4",
+            "evaluated": 1,
+            "ms": 236.8
+          },
+          {
+            "artist": "Jorge Lozano",
+            "song": "Arde De Pasion",
+            "case": "explicit_album",
+            "expected": [
+              "kpRF9EeTbDo"
+            ],
+            "selected": "kpRF9EeTbDo",
+            "reversed": "kpRF9EeTbDo",
+            "evaluated": 1,
+            "ms": 265.0
+          },
+          {
+            "artist": "New Wine",
+            "song": "I'm Gonna Clap My Hands",
+            "case": "explicit_album",
+            "expected": [
+              "yhZawAN5PX0"
+            ],
+            "selected": "yhZawAN5PX0",
+            "reversed": "yhZawAN5PX0",
+            "evaluated": 1,
+            "ms": 258.7
+          },
+          {
+            "artist": "Ricardo Quinteros",
+            "song": "Lo que Necesito (Si tu Vas en mi Barca)",
+            "case": "explicit_album",
+            "expected": [
+              "ZxbT5-EpedI"
+            ],
+            "selected": "ZxbT5-EpedI",
+            "reversed": "ZxbT5-EpedI",
+            "evaluated": 1,
+            "ms": 264.7
+          },
+          {
+            "artist": "Renan Carias",
+            "song": "Vencerán",
+            "case": "explicit_album",
+            "expected": [
+              "zYJOaAVqQNQ"
+            ],
+            "selected": "zYJOaAVqQNQ",
+            "reversed": "zYJOaAVqQNQ",
+            "evaluated": 1,
+            "ms": 278.8
+          },
+          {
+            "artist": "Stanislao Marino",
+            "song": "Soy Evangélico",
+            "case": "explicit_album",
+            "expected": [
+              "5yAf3WXCEwc"
+            ],
+            "selected": "5yAf3WXCEwc",
+            "reversed": "5yAf3WXCEwc",
+            "evaluated": 1,
+            "ms": 264.3
+          },
+          {
+            "artist": "Vicente Montano",
+            "song": "The Lord Is My Light",
+            "case": "explicit_album",
+            "expected": [
+              "eN_-f0rPrGA"
+            ],
+            "selected": "eN_-f0rPrGA",
+            "reversed": "eN_-f0rPrGA",
+            "evaluated": 1,
+            "ms": 278.2
+          },
+          {
+            "artist": "Oscar Ruiz",
+            "song": "Que Difícil",
+            "case": "explicit_album",
+            "expected": [
+              "h0Q5JV1NEuI"
+            ],
+            "selected": "h0Q5JV1NEuI",
+            "reversed": "h0Q5JV1NEuI",
+            "evaluated": 1,
+            "ms": 252.7
+          },
+          {
+            "artist": "Benjamin Rivera",
+            "song": "Estás Aquí",
+            "case": "explicit_album",
+            "expected": [
+              "Na-emJxAfUQ"
+            ],
+            "selected": "Na-emJxAfUQ",
+            "reversed": "Na-emJxAfUQ",
+            "evaluated": 1,
+            "ms": 257.0
+          },
+          {
+            "artist": "Abraham Zelada",
+            "song": "Acuérdate",
+            "case": "explicit_album",
+            "expected": [
+              "vffJA7c789s"
+            ],
+            "selected": "vffJA7c789s",
+            "reversed": "vffJA7c789s",
+            "evaluated": 1,
+            "ms": 286.5
+          },
+          {
+            "artist": "Barak",
+            "song": "Ven Espíritu Santo",
+            "case": "explicit_album",
+            "expected": [
+              "HjlW35kQRyc"
+            ],
+            "selected": "HjlW35kQRyc",
+            "reversed": "HjlW35kQRyc",
+            "evaluated": 1,
+            "ms": 252.9
+          },
+          {
+            "artist": "Marcos Brunet",
+            "song": "Tus caminos",
+            "case": "explicit_album",
+            "expected": [
+              "QQJ5xfbk6Oc"
+            ],
+            "selected": "QQJ5xfbk6Oc",
+            "reversed": "QQJ5xfbk6Oc",
+            "evaluated": 1,
+            "ms": 255.0
+          },
+          {
+            "artist": "Melissa",
+            "song": "Mi presente",
+            "case": "explicit_album",
+            "expected": [
+              "H8iSfVUrhL4"
+            ],
+            "selected": "H8iSfVUrhL4",
+            "reversed": "H8iSfVUrhL4",
+            "evaluated": 1,
+            "ms": 261.5
+          },
+          {
+            "artist": "Marcela Gándara",
+            "song": "A Ti Sea La Gloria",
+            "case": "explicit_album",
+            "expected": [
+              "hCgP5pmGOgc"
+            ],
+            "selected": "hCgP5pmGOgc",
+            "reversed": "hCgP5pmGOgc",
+            "evaluated": 1,
+            "ms": 253.1
+          }
+        ]
+      }
+    },
+    "Mapika/decider-4b@v2": {
+      "before": {
+        "summary": {
+          "n": 11,
+          "labelled": 1,
+          "review": 0.8181818181818182,
+          "recall@4": 1.0,
+          "recall@20": 1.0,
+          "top1": 1.0,
+          "false_accept_rate": 0.0,
+          "median_ms": 4.1,
+          "p95_ms": 4135.5,
+          "order_changes": 0
+        },
+        "controls": {
+          "n": 5,
+          "labelled": 5,
+          "review": 0.2,
+          "recall@4": 1.0,
+          "recall@20": 1.0,
+          "top1": 1.0,
+          "false_accept_rate": 0.5,
+          "median_ms": 189.3,
+          "p95_ms": 827.7,
+          "order_changes": 1
+        },
+        "cases": [
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Cuán Grande",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 10.8
+          },
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Solo Dios",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 3.3
+          },
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Mi Esperanza",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 2.5
+          },
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Alza Tu Voz",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 1.7
+          },
+          {
+            "artist": "Juan Carlos Alvarado",
+            "song": "El Shaddai",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 2.4
+          },
+          {
+            "artist": "Juan Carlos Alvarado",
+            "song": "Fuego",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 1.3
+          },
+          {
+            "artist": "Juan Carlos Alvarado",
+            "song": "Mi Todo Eres Tú",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 15.3
+          },
+          {
+            "artist": "Los Hijos Del Rey",
+            "song": "Oh Fuego Ven",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 1,
+            "ms": 4135.5
+          },
+          {
+            "artist": "Los Hijos Del Rey",
+            "song": "Vámonos Hermanos",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 4.1
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "capture",
+            "expected": [
+              "E_ryat31qT8",
+              "4iUEq3VOHos"
+            ],
+            "selected": "E_ryat31qT8",
+            "reversed": "E_ryat31qT8",
+            "evaluated": 4,
+            "ms": 816.6
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "Majestuoso Poderoso",
+            "case": "capture",
+            "expected": null,
+            "selected": "JNsrGoMZLq4",
+            "reversed": "JNsrGoMZLq4",
+            "evaluated": 4,
+            "ms": 1036.9
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "ambiguous",
+            "expected": [],
+            "selected": "ZcfuYKWpM0Q",
+            "reversed": "ZcfuYKWpM0Q",
+            "evaluated": 4,
+            "ms": 827.7
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "explicit",
+            "expected": [
+              "E_ryat31qT8"
+            ],
+            "selected": "E_ryat31qT8",
+            "reversed": "E_ryat31qT8",
+            "evaluated": 1,
+            "ms": 186.0
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "instrumental",
+            "expected": [],
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 0.1
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "guest",
+            "expected": [],
+            "selected": "guest",
+            "reversed": "guest",
+            "evaluated": 1,
+            "ms": 189.3
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "same_recording",
+            "expected": [
+              "E_ryat31qT8",
+              "reissued"
+            ],
+            "selected": "E_ryat31qT8",
+            "reversed": "reissued",
+            "evaluated": 2,
+            "ms": 377.9
+          }
+        ]
+      },
+      "after": {
+        "summary": {
+          "n": 11,
+          "labelled": 1,
+          "review": 0.8181818181818182,
+          "recall@4": 1.0,
+          "recall@20": 1.0,
+          "top1": 1.0,
+          "false_accept_rate": 0.0,
+          "median_ms": 2.8,
+          "p95_ms": 1455.8,
+          "order_changes": 0
+        },
+        "controls": {
+          "n": 5,
+          "labelled": 5,
+          "review": 0.6,
+          "recall@4": 1.0,
+          "recall@20": 1.0,
+          "top1": 1.0,
+          "false_accept_rate": 0.0,
+          "median_ms": 280.4,
+          "p95_ms": 1663.5,
+          "order_changes": 0
+        },
+        "cases": [
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Cuán Grande",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 2.7
+          },
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Solo Dios",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 2.4
+          },
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Mi Esperanza",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 2.3
+          },
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Alza Tu Voz",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 2.8
+          },
+          {
+            "artist": "Juan Carlos Alvarado",
+            "song": "El Shaddai",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 3.0
+          },
+          {
+            "artist": "Juan Carlos Alvarado",
+            "song": "Fuego",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 1.6
+          },
+          {
+            "artist": "Juan Carlos Alvarado",
+            "song": "Mi Todo Eres Tú",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 3.3
+          },
+          {
+            "artist": "Los Hijos Del Rey",
+            "song": "Oh Fuego Ven",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 1,
+            "ms": 297.9
+          },
+          {
+            "artist": "Los Hijos Del Rey",
+            "song": "Vámonos Hermanos",
+            "case": "capture",
+            "expected": null,
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 2.4
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "capture",
+            "expected": [
+              "E_ryat31qT8",
+              "4iUEq3VOHos"
+            ],
+            "selected": "E_ryat31qT8",
+            "reversed": "E_ryat31qT8",
+            "evaluated": 4,
+            "ms": 1355.6
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "Majestuoso Poderoso",
+            "case": "capture",
+            "expected": null,
+            "selected": "JNsrGoMZLq4",
+            "reversed": "JNsrGoMZLq4",
+            "evaluated": 4,
+            "ms": 1455.8
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "ambiguous",
+            "expected": [],
+            "selected": null,
+            "reversed": null,
+            "evaluated": 4,
+            "ms": 1663.5
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "explicit",
+            "expected": [
+              "E_ryat31qT8"
+            ],
+            "selected": "E_ryat31qT8",
+            "reversed": "E_ryat31qT8",
+            "evaluated": 1,
+            "ms": 280.4
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "instrumental",
+            "expected": [],
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 0.1
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "guest",
+            "expected": [],
+            "selected": null,
+            "reversed": null,
+            "evaluated": 0,
+            "ms": 0.1
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "De Gloria En Gloria",
+            "case": "same_recording",
+            "expected": [
+              "E_ryat31qT8",
+              "reissued"
+            ],
+            "selected": "E_ryat31qT8",
+            "reversed": "E_ryat31qT8",
+            "evaluated": 2,
+            "ms": 474.3
+          }
+        ]
+      },
+      "albums": {
+        "summary": {
+          "n": 40,
+          "labelled": 40,
+          "review": 0.0,
+          "recall@4": 1.0,
+          "recall@20": 1.0,
+          "top1": 1.0,
+          "false_accept_rate": 0.0,
+          "median_ms": 192.3,
+          "p95_ms": 281.2,
+          "order_changes": 0
+        },
+        "controls": {
+          "n": 0,
+          "labelled": 0,
+          "review": null,
+          "recall@4": null,
+          "recall@20": null,
+          "top1": null,
+          "false_accept_rate": null,
+          "median_ms": null,
+          "p95_ms": null,
+          "order_changes": 0
+        },
+        "cases": [
+          {
+            "artist": "Vino Nuevo",
+            "song": "Levanto Mis Manos",
+            "case": "explicit_album",
+            "expected": [
+              "-FEPaX6G3Lg"
+            ],
+            "selected": "-FEPaX6G3Lg",
+            "reversed": "-FEPaX6G3Lg",
+            "evaluated": 1,
+            "ms": 194.7
+          },
+          {
+            "artist": "Marco Barrientos",
+            "song": "Abba Padre",
+            "case": "explicit_album",
+            "expected": [
+              "zOv40vos8TQ"
+            ],
+            "selected": "zOv40vos8TQ",
+            "reversed": "zOv40vos8TQ",
+            "evaluated": 1,
+            "ms": 190.1
+          },
+          {
+            "artist": "Marcos Yaroide",
+            "song": "Mi Trabajo Es Creer",
+            "case": "explicit_album",
+            "expected": [
+              "xqfec8AMUm4"
+            ],
+            "selected": "xqfec8AMUm4",
+            "reversed": "xqfec8AMUm4",
+            "evaluated": 1,
+            "ms": 192.0
+          },
+          {
+            "artist": "Pahola Marino",
+            "song": "Guardame Senor",
+            "case": "explicit_album",
+            "expected": [
+              "2f2kCkCUaYg"
+            ],
+            "selected": "2f2kCkCUaYg",
+            "reversed": "2f2kCkCUaYg",
+            "evaluated": 1,
+            "ms": 190.1
+          },
+          {
+            "artist": "Marcos Witt",
+            "song": "Poderoso",
+            "case": "explicit_album",
+            "expected": [
+              "xAXveXTSlPc"
+            ],
+            "selected": "xAXveXTSlPc",
+            "reversed": "xAXveXTSlPc",
+            "evaluated": 1,
+            "ms": 195.0
+          },
+          {
+            "artist": "Jesús Adrián Romero",
+            "song": "Al Que Me Ciñe",
+            "case": "explicit_album",
+            "expected": [
+              "Amc6nkJMFtc"
+            ],
+            "selected": "Amc6nkJMFtc",
+            "reversed": "Amc6nkJMFtc",
+            "evaluated": 1,
+            "ms": 194.6
+          },
+          {
+            "artist": "Marino",
+            "song": "La Iglesia del Señor",
+            "case": "explicit_album",
+            "expected": [
+              "hf4U3BuJp9I"
+            ],
+            "selected": "hf4U3BuJp9I",
+            "reversed": "hf4U3BuJp9I",
+            "evaluated": 1,
+            "ms": 193.0
+          },
+          {
+            "artist": "Miguel Cassina",
+            "song": "Jesús Es Rey",
+            "case": "explicit_album",
+            "expected": [
+              "rWCLU-SeB-g"
+            ],
+            "selected": "rWCLU-SeB-g",
+            "reversed": "rWCLU-SeB-g",
+            "evaluated": 1,
+            "ms": 193.3
+          },
+          {
+            "artist": "Generación 12",
+            "song": "Me Apasionas",
+            "case": "explicit_album",
+            "expected": [
+              "0gDHy4uihzo"
+            ],
+            "selected": "0gDHy4uihzo",
+            "reversed": "0gDHy4uihzo",
+            "evaluated": 1,
+            "ms": 281.2
+          },
+          {
+            "artist": "Manuel Bonilla",
+            "song": "Blanca Navidad",
+            "case": "explicit_album",
+            "expected": [
+              "9aL53H8wgzI"
+            ],
+            "selected": "9aL53H8wgzI",
+            "reversed": "9aL53H8wgzI",
+            "evaluated": 1,
+            "ms": 192.2
+          },
+          {
+            "artist": "Los Hijos Del Rey",
+            "song": "Tengo Un Dios Que Todo Lo Puede",
+            "case": "explicit_album",
+            "expected": [
+              "cB5SkesW2WA"
+            ],
+            "selected": "cB5SkesW2WA",
+            "reversed": "cB5SkesW2WA",
+            "evaluated": 1,
+            "ms": 198.0
+          },
+          {
+            "artist": "Trio Hermanos Devia",
+            "song": "La Regla de Oro",
+            "case": "explicit_album",
+            "expected": [
+              "afMi5-iLXgo"
+            ],
+            "selected": "afMi5-iLXgo",
+            "reversed": "afMi5-iLXgo",
+            "evaluated": 1,
+            "ms": 189.0
+          },
+          {
+            "artist": "René González",
+            "song": "No Importa",
+            "case": "explicit_album",
+            "expected": [
+              "D-WJYstnOkI"
+            ],
+            "selected": "D-WJYstnOkI",
+            "reversed": "D-WJYstnOkI",
+            "evaluated": 1,
+            "ms": 192.4
+          },
+          {
+            "artist": "Dúo Hermanos Devia",
+            "song": "Mensaje de Amor",
+            "case": "explicit_album",
+            "expected": [
+              "AKbOi633miA"
+            ],
+            "selected": "AKbOi633miA",
+            "reversed": "AKbOi633miA",
+            "evaluated": 1,
+            "ms": 194.8
+          },
+          {
+            "artist": "Alejandro Alonso",
+            "song": "Heme Aquí",
+            "case": "explicit_album",
+            "expected": [
+              "G8fplZ0EQ5g"
+            ],
+            "selected": "G8fplZ0EQ5g",
+            "reversed": "G8fplZ0EQ5g",
+            "evaluated": 1,
+            "ms": 191.4
+          },
+          {
+            "artist": "Julio Melgar",
+            "song": "Espiritu Santo (En Vivo)",
+            "case": "explicit_album",
+            "expected": [
+              "ZLIpE1C6z_Q"
+            ],
+            "selected": "ZLIpE1C6z_Q",
+            "reversed": "ZLIpE1C6z_Q",
+            "evaluated": 1,
+            "ms": 275.8
+          },
+          {
+            "artist": "Abel Zavala",
+            "song": "Ven a Mi Casa",
+            "case": "explicit_album",
+            "expected": [
+              "dHr_O4aVso0"
+            ],
+            "selected": "dHr_O4aVso0",
+            "reversed": "dHr_O4aVso0",
+            "evaluated": 1,
+            "ms": 191.9
+          },
+          {
+            "artist": "Dahaira",
+            "song": "No Hay Otro Lugar (feat. Chriss Disla)",
+            "case": "explicit_album",
+            "expected": [
+              "sH2AeOkesuo"
+            ],
+            "selected": "sH2AeOkesuo",
+            "reversed": "sH2AeOkesuo",
+            "evaluated": 1,
+            "ms": 195.5
+          },
+          {
+            "artist": "Danny Berrios",
+            "song": "Dios Está Contigo",
+            "case": "explicit_album",
+            "expected": [
+              "6x5YA1P7Jhc"
+            ],
+            "selected": "6x5YA1P7Jhc",
+            "reversed": "6x5YA1P7Jhc",
+            "evaluated": 1,
+            "ms": 191.4
+          },
+          {
+            "artist": "Juan Carlos Alvarado",
+            "song": "¡Glorificate!",
+            "case": "explicit_album",
+            "expected": [
+              "Zeb75PsAr5M"
+            ],
+            "selected": "Zeb75PsAr5M",
+            "reversed": "Zeb75PsAr5M",
+            "evaluated": 1,
+            "ms": 189.7
+          },
+          {
+            "artist": "Danilo Montero",
+            "song": "Unidos Por Su Sangre - En Vivo",
+            "case": "explicit_album",
+            "expected": [
+              "CtFceAL3qVU"
+            ],
+            "selected": "CtFceAL3qVU",
+            "reversed": "CtFceAL3qVU",
+            "evaluated": 1,
+            "ms": 282.6
+          },
+          {
+            "artist": "Ricardo Rodríguez",
+            "song": "Pon Aceite En Mi Lampara/Saturame Señor/Ven, Ven, Ven (En Vivo)",
+            "case": "explicit_album",
+            "expected": [
+              "0ALnFjxPKQk"
+            ],
+            "selected": "0ALnFjxPKQk",
+            "reversed": "0ALnFjxPKQk",
+            "evaluated": 1,
+            "ms": 591.7
+          },
+          {
+            "artist": "Roberto Orellana",
+            "song": "Gloria a Dios en las Alturas",
+            "case": "explicit_album",
+            "expected": [
+              "uvIS_On6U2E"
+            ],
+            "selected": "uvIS_On6U2E",
+            "reversed": "uvIS_On6U2E",
+            "evaluated": 1,
+            "ms": 190.3
+          },
+          {
+            "artist": "Jose Luis Reyes",
+            "song": "Lluvia",
+            "case": "explicit_album",
+            "expected": [
+              "qP0SKHDHAgI"
+            ],
+            "selected": "qP0SKHDHAgI",
+            "reversed": "qP0SKHDHAgI",
+            "evaluated": 1,
+            "ms": 195.0
+          },
+          {
+            "artist": "Cesar Dario",
+            "song": "Padre",
+            "case": "explicit_album",
+            "expected": [
+              "uerFGVCbaUo"
+            ],
+            "selected": "uerFGVCbaUo",
+            "reversed": "uerFGVCbaUo",
+            "evaluated": 1,
+            "ms": 192.2
+          },
+          {
+            "artist": "Ingrid Rosario",
+            "song": "Te Bendeciré",
+            "case": "explicit_album",
+            "expected": [
+              "rdKksxnYqz4"
+            ],
+            "selected": "rdKksxnYqz4",
+            "reversed": "rdKksxnYqz4",
+            "evaluated": 1,
+            "ms": 194.0
+          },
+          {
+            "artist": "Marcos Vidal",
+            "song": "Cara A Cara",
+            "case": "explicit_album",
+            "expected": [
+              "YFiuHTnwJw4"
+            ],
+            "selected": "YFiuHTnwJw4",
+            "reversed": "YFiuHTnwJw4",
+            "evaluated": 1,
+            "ms": 194.7
+          },
+          {
+            "artist": "Jorge Lozano",
+            "song": "Arde De Pasion",
+            "case": "explicit_album",
+            "expected": [
+              "kpRF9EeTbDo"
+            ],
+            "selected": "kpRF9EeTbDo",
+            "reversed": "kpRF9EeTbDo",
+            "evaluated": 1,
+            "ms": 189.4
+          },
+          {
+            "artist": "New Wine",
+            "song": "I'm Gonna Clap My Hands",
+            "case": "explicit_album",
+            "expected": [
+              "yhZawAN5PX0"
+            ],
+            "selected": "yhZawAN5PX0",
+            "reversed": "yhZawAN5PX0",
+            "evaluated": 1,
+            "ms": 191.7
+          },
+          {
+            "artist": "Ricardo Quinteros",
+            "song": "Lo que Necesito (Si tu Vas en mi Barca)",
+            "case": "explicit_album",
+            "expected": [
+              "ZxbT5-EpedI"
+            ],
+            "selected": "ZxbT5-EpedI",
+            "reversed": "ZxbT5-EpedI",
+            "evaluated": 1,
+            "ms": 192.9
+          },
+          {
+            "artist": "Renan Carias",
+            "song": "Vencerán",
+            "case": "explicit_album",
+            "expected": [
+              "zYJOaAVqQNQ"
+            ],
+            "selected": "zYJOaAVqQNQ",
+            "reversed": "zYJOaAVqQNQ",
+            "evaluated": 1,
+            "ms": 193.1
+          },
+          {
+            "artist": "Stanislao Marino",
+            "song": "Soy Evangélico",
+            "case": "explicit_album",
+            "expected": [
+              "5yAf3WXCEwc"
+            ],
+            "selected": "5yAf3WXCEwc",
+            "reversed": "5yAf3WXCEwc",
+            "evaluated": 1,
+            "ms": 191.4
+          },
+          {
+            "artist": "Vicente Montano",
+            "song": "The Lord Is My Light",
+            "case": "explicit_album",
+            "expected": [
+              "eN_-f0rPrGA"
+            ],
+            "selected": "eN_-f0rPrGA",
+            "reversed": "eN_-f0rPrGA",
+            "evaluated": 1,
+            "ms": 191.1
+          },
+          {
+            "artist": "Oscar Ruiz",
+            "song": "Que Difícil",
+            "case": "explicit_album",
+            "expected": [
+              "h0Q5JV1NEuI"
+            ],
+            "selected": "h0Q5JV1NEuI",
+            "reversed": "h0Q5JV1NEuI",
+            "evaluated": 1,
+            "ms": 188.9
+          },
+          {
+            "artist": "Benjamin Rivera",
+            "song": "Estás Aquí",
+            "case": "explicit_album",
+            "expected": [
+              "Na-emJxAfUQ"
+            ],
+            "selected": "Na-emJxAfUQ",
+            "reversed": "Na-emJxAfUQ",
+            "evaluated": 1,
+            "ms": 191.0
+          },
+          {
+            "artist": "Abraham Zelada",
+            "song": "Acuérdate",
+            "case": "explicit_album",
+            "expected": [
+              "vffJA7c789s"
+            ],
+            "selected": "vffJA7c789s",
+            "reversed": "vffJA7c789s",
+            "evaluated": 1,
+            "ms": 194.3
+          },
+          {
+            "artist": "Barak",
+            "song": "Ven Espíritu Santo",
+            "case": "explicit_album",
+            "expected": [
+              "HjlW35kQRyc"
+            ],
+            "selected": "HjlW35kQRyc",
+            "reversed": "HjlW35kQRyc",
+            "evaluated": 1,
+            "ms": 192.4
+          },
+          {
+            "artist": "Marcos Brunet",
+            "song": "Tus caminos",
+            "case": "explicit_album",
+            "expected": [
+              "QQJ5xfbk6Oc"
+            ],
+            "selected": "QQJ5xfbk6Oc",
+            "reversed": "QQJ5xfbk6Oc",
+            "evaluated": 1,
+            "ms": 189.7
+          },
+          {
+            "artist": "Melissa",
+            "song": "Mi presente",
+            "case": "explicit_album",
+            "expected": [
+              "H8iSfVUrhL4"
+            ],
+            "selected": "H8iSfVUrhL4",
+            "reversed": "H8iSfVUrhL4",
+            "evaluated": 1,
+            "ms": 190.1
+          },
+          {
+            "artist": "Marcela Gándara",
+            "song": "A Ti Sea La Gloria",
+            "case": "explicit_album",
+            "expected": [
+              "hCgP5pmGOgc"
+            ],
+            "selected": "hCgP5pmGOgc",
+            "reversed": "hCgP5pmGOgc",
+            "evaluated": 1,
+            "ms": 189.9
+          }
+        ]
+      }
+    }
+  },
+  "rrf": {
+    "10": {
+      "n": 11,
+      "labelled": 1,
+      "review": 0.7272727272727273,
+      "recall@4": 1.0,
+      "recall@20": 1.0,
+      "top1": 1.0,
+      "false_accept_rate": 0.0,
+      "median_ms": 2.0,
+      "p95_ms": 3.0,
+      "selected": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        "_l31mefbaYs",
+        null,
+        "E_ryat31qT8",
+        "JNsrGoMZLq4"
+      ]
+    },
+    "30": {
+      "n": 11,
+      "labelled": 1,
+      "review": 0.7272727272727273,
+      "recall@4": 1.0,
+      "recall@20": 1.0,
+      "top1": 1.0,
+      "false_accept_rate": 0.0,
+      "median_ms": 1.4,
+      "p95_ms": 2.0,
+      "selected": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        "_l31mefbaYs",
+        null,
+        "E_ryat31qT8",
+        "JNsrGoMZLq4"
+      ]
+    },
+    "60": {
+      "n": 11,
+      "labelled": 1,
+      "review": 0.7272727272727273,
+      "recall@4": 1.0,
+      "recall@20": 1.0,
+      "top1": 1.0,
+      "false_accept_rate": 0.0,
+      "median_ms": 1.3,
+      "p95_ms": 1.6,
+      "selected": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        "_l31mefbaYs",
+        null,
+        "E_ryat31qT8",
+        "JNsrGoMZLq4"
+      ]
+    }
+  }
+}

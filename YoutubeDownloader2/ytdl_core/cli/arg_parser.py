@@ -229,7 +229,24 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=Path,
         help="Local faster-whisper model directory for explicit language preferences",
     )
-    p.add_argument("--selection-ranker", type=Path, help="Calibrated logistic ranking coefficients")
+    p.add_argument("--audio-models", type=Path, help="Local HDemucs and Whisper directory for pre-download checks")
+    p.add_argument("--audio-python", type=Path, help="Isolated interpreter for --audio-models")
+    p.add_argument("--audio-language", help="Default required vocal language, e.g. es (per-song rules take precedence)")
+    p.add_argument("--selection-ranker", type=Path, help="Calibrated logistic or LambdaMART ranking model")
+    p.add_argument("--acceptance-calibration", type=Path, help="Report human acceptance estimates for the matching local model")
+    index_options = p.add_mutually_exclusive_group()
+    index_options.add_argument(
+        "--artist-index", type=Path,
+        default=Path("artist-index.local.json") if Path("artist-index.local.json").is_file() else None,
+        help="Local album index for retrieval and title weights (default: artist-index.local.json when present)",
+    )
+    index_options.add_argument("--no-artist-index", action="store_const", const=None,
+                               dest="artist_index", help="Ignore the local album index")
+    p.add_argument(
+        "--deep-search",
+        action="store_true",
+        help="Browse up to 40 YouTube Music releases per artist for unresolved songs",
+    )
     p.add_argument(
         "--selection-rules",
         type=Path,
@@ -576,7 +593,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=str,
         default=_CONFIG.DECISION_CALIBRATION_LOG,
         help=(
-            "Append one JSONL record per song with every gate score, the heuristic "
+            "Append linked selection, outcome and review events as JSONL with each gate "
             "score and what was selected. Use it to retune the gate floors against "
             "real data instead of against a sample; empty (the default) writes nothing."
         ),
@@ -668,6 +685,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "re-download, re-run fingerprint, or listen before deciding.",
     )
 
+    p.add_argument("--active-review", action="store_true", help="Prioritize uncertain and diverse recordings in --review")
     p.add_argument(
         "--review-only-suspects",
         action="store_true",
@@ -731,6 +749,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         p.error("exactly one of --file, --data, --url, or --retry is required")
 
     if args.url:
+        if args.audio_models:
+            p.error("--audio-models requires a song request, not a direct URL")
         if args.verify or args.repair or args.review:
             p.error("--verify, --repair, and --review cannot be used with --url")
         if args.update_json:
@@ -742,6 +762,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         p.error("--max-duration must be zero or greater")
     if args.min_duration is not None and args.min_duration < 0:
         p.error("--min-duration must be zero or greater")
+    if args.active_review and not args.review:
+        p.error("--active-review requires --review")
+    if (args.audio_python or args.audio_language) and not args.audio_models:
+        p.error("--audio-python and --audio-language require --audio-models")
+    if args.audio_language and not (args.audio_language.isascii() and args.audio_language.isalpha() and 2 <= len(args.audio_language) <= 3):
+        p.error("Expected a two or three letter --audio-language code")
     if args.review_only_suspects and not args.review:
         p.error("--review-only-suspects requires --review")
     if args.review and (args.verify or args.repair):
@@ -759,7 +785,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if not 1 <= args.decision_runs <= _CONFIG.DECISION_MAX_RUNS:
         p.error(f"--decision-runs must be between 1 and {_CONFIG.DECISION_MAX_RUNS}")
     if args.decision_questions < 4:
-        p.error("--decision-questions must allow one complete recording assessment (at least 4)")
+        p.error("--decision-questions must be at least 4")
     if args.decision_timeout < 1:
         p.error("--decision-timeout must be greater than 0")
     if args.decision_in_flight < 1:

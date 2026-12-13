@@ -15,6 +15,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 import threading
 import time
+from uuid import uuid4
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -24,6 +25,8 @@ from rapidfuzz import fuzz
 
 from .channels import ChannelTrust, channel_url_for
 from .config import Config
+from .recording import VERSION as RECORDING_CONTRACT
+from .question_evidence import needs_model_review
 from .decision_questions import (
     HARD_REJECT_SCORE,
     QUESTION_CONTRACT_VERSION,
@@ -576,6 +579,7 @@ class MusicDownloader:
         """
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
+        self.config.ARTIST_REPERTOIRE = {normalize_title(a): list(lst or []) for a, lst in songs.items()}
         pairs = [(a, s) for a, lst in songs.items() for s in lst if lst]
         self.events.on_session_start(len(pairs))
         artist_counts = dict(Counter(artist for artist, _ in pairs))
@@ -705,10 +709,13 @@ class MusicDownloader:
         elapsed = time.monotonic() - start
         # Deterministic order, regardless of which stage happened to finish first.
         ordered = [slots.get(job.key, job.result) for job in jobs]
-        for name in ("search","verify","download","post"):
+        for name in ("search", "catalog", "retrieval", "ranking", "inference", "verify", "fingerprint", "download", "post"):
             delays = sorted(r.stage_ms[name] for r in ordered if name in r.stage_ms)
             if delays:
                 self.events.on_info(f"{name} (ms) p50={delays[(len(delays)-1)//2]:.1f} p95={delays[(95*len(delays)+99)//100-1]:.1f}")
+            waits = sorted(r.queue_ms[name] for r in ordered if name in r.queue_ms)
+            if waits:
+                self.events.on_info(f"queue {name} (ms) p50={waits[(len(waits)-1)//2]:.1f} p95={waits[(95*len(waits)+99)//100-1]:.1f}")
         self.events.on_session_complete(ordered, elapsed)
         if report_formats:
             export_report([r.to_dict() for r in ordered], output_dir, report_formats)
@@ -1082,7 +1089,9 @@ class MusicDownloader:
         if self.delay[1] > 0:
             apply_delay(self.delay[0], self.delay[1])
 
+        start = time.monotonic()
         job.mb = self._resolve_catalog(artist, song)
+        result.stage_ms["catalog"] = round((time.monotonic() - start) * 1000, 2)
         if job.mb and ((job.mb.get("artist") and not credit_match(artist,job.mb["artist"])) or
                        (job.mb.get("title") and not compatible_title(song,job.mb["title"]))):
             job.mb = None
@@ -1154,9 +1163,11 @@ class MusicDownloader:
         result, best = job.result, job.best
         artist, song = job.artist, job.song
 
+        start = time.monotonic()
         fp_ok, fp_conf, fp_title, fp_label = self._fingerprint_check(
             artist, song, job.url, job.output_dir, best, job.ranked, result
         )
+        result.stage_ms["fingerprint"] = round((time.monotonic() - start) * 1000, 2)
         # Reported on the same scale the gate uses, so the line the user reads
         # ("high confidence") and the reason fingerprinting was skipped agree.
         sc = result.heuristic_score
@@ -1173,25 +1184,22 @@ class MusicDownloader:
         )
         if fp_ok:
             result.decision_needs_review = self._needs_review(result)
-            verdict = self._fingerprint_cache.get(result.url or job.url,artist,song)
-            if verdict:
-                result.recording_id = verdict.recording_id
         result.fingerprint_verified = fp_ok
         result.fingerprint_confidence = fp_conf
         result.fingerprint_matched_title = fp_title
         result.fingerprint_label = fp_label
         conflict = fp_conf >= self.config.FINGERPRINT_MIN_CONFIDENCE and not fp_ok
-        if (self.require_fingerprint or conflict or (best or {}).get("_edition_risk")) and not fp_ok:
+        if (self.require_fingerprint or conflict or ((best or {}).get("_edition_risk") or (best or {}).get("_required_recording"))) and not fp_ok:
             self.events.on_warn(
                 f"Strict fingerprint: cannot confirm {artist} -- {song} "
                 f"({fp_label or 'no match'}). Download blocked."
             )
             result.status = "failed"
             result.reason = "Fingerprint did not confirm the song"
-            if conflict or (best or {}).get("_edition_risk"):
+            if conflict or ((best or {}).get("_edition_risk") or (best or {}).get("_required_recording")):
                 result.decision_needs_review = True
                 result.reason = "Unresolved edition; review required"
-            self._persist(
+            self._save_result(
                 job.state,
                 job.state_lock,
                 job.key,
@@ -1256,7 +1264,7 @@ class MusicDownloader:
         if dl_file is None:
             self.events.on_download_failed(job.artist, job.song, err)
             result.reason = err
-            self._persist(
+            self._save_result(
                 job.state,
                 job.state_lock,
                 job.key,
@@ -1293,6 +1301,35 @@ class MusicDownloader:
             channel=best.get("channel") or best.get("uploader"),
             channel_url=channel_url_for(best),
         )
+
+    def _inspect_audio(self, entry, partial, artist, song):
+        from .acoustic import inspect_local, conflict, compare_reference
+        try:
+            evidence = inspect_local(partial, self.config.AUDIO_MODELS, self.config.AUDIO_PYTHON)
+            rule = self.config.SELECTION_RULES.get(rule_key(artist, song), {})
+            if rule.get("reference_audio"):
+                evidence["fingerprint_distance"] = compare_reference(partial, rule["reference_audio"])
+            reason = conflict(evidence, song, rule, self.config.AUDIO_LANGUAGE)
+            entry["_audio_evidence"] = dict(evidence, reason=reason)
+        except Exception as exc:
+            self.events.on_warn(f"Local audio check unavailable: {exc}")
+            entry["_audio_evidence"] = {"reason": "Local audio check unavailable"}
+
+    def _check_audio(self, entry, url, artist, song, output_dir):
+        if "_audio_evidence" not in entry:
+            partial = None
+            try:
+                with self._fp_semaphore:
+                    partial = download_partial(url, output_dir, self.events, self.cookies_browser,
+                                               self.cookies_file, self.proxy, self.config)
+                    if partial is not None:
+                        self._inspect_audio(entry, partial, artist, song)
+            except Exception as exc:
+                self.events.on_warn(f"Audio sample unavailable: {exc}")
+            finally:
+                if partial:
+                    partial.unlink(missing_ok=True)
+        return entry.get("_audio_evidence", {"reason": "Audio sample unavailable"})
 
     def _language_matches(self, entry, url, output_dir):
         language = entry.get("_language_required")
@@ -1348,6 +1385,11 @@ class MusicDownloader:
         """
         tried: set[str] = set()
         candidates = [best] + [entry for entry, _, _ in (ranked or [])]
+        if not self.config.AUDIO_MODELS and self.config.SELECTION_RULES.get(
+            rule_key(artist, song), {}
+        ).get("reference_audio"):
+            result.decision_needs_review = True
+            return None, "Local reference requires --audio-models", None
         last_error = ""
         unverified_alternate = False
 
@@ -1362,7 +1404,7 @@ class MusicDownloader:
             if index > 0 and not self._accepts_alternate(entry):
                 continue
             tried.add(entry_url)
-            if not self._language_matches(entry,entry_url,output_dir):
+            if not self.config.AUDIO_MODELS and not self._language_matches(entry,entry_url,output_dir):
                 last_error = "Requested language not confirmed; review required"
                 result.decision_needs_review = True
                 continue
@@ -1380,7 +1422,7 @@ class MusicDownloader:
                 fingerprint = self._fingerprint_check(
                     artist, song, entry_url, output_dir, entry, [], attempt
                 )
-                if (self.require_fingerprint or entry.get("_edition_risk") or fingerprint[1] >= self.config.FINGERPRINT_MIN_CONFIDENCE) and not fingerprint[0]:
+                if (self.require_fingerprint or entry.get("_edition_risk") or entry.get("_required_recording") or fingerprint[1] >= self.config.FINGERPRINT_MIN_CONFIDENCE) and not fingerprint[0]:
                     unverified_alternate = True
                     continue
                 if stop_event.is_set():
@@ -1390,6 +1432,19 @@ class MusicDownloader:
                     f"{entry.get('title') or entry_url} (score {entry.get('_composite_score', 0)})"
                 )
 
+            if self.config.AUDIO_MODELS:
+                evidence = self._check_audio(entry, entry_url, artist, song, output_dir)
+                if evidence.get("reason"):
+                    result.decision_needs_review = True
+                    if index == 0:
+                        result.audio_evidence = evidence
+                    last_error = f"{evidence['reason']}; review required"
+                    self.events.on_warn(last_error)
+                    continue
+                if stop_event.is_set():
+                    break
+                if index == 0:
+                    result.audio_evidence = evidence
             self.events.on_download_start(artist, song, entry_url)
             dl_file, err = execute_download(
                 entry_url,
@@ -1415,8 +1470,7 @@ class MusicDownloader:
                         result.fingerprint_matched_title,
                         label,
                     ) = fingerprint
-                    cached = self._fingerprint_cache.get(entry_url, artist, song)
-                    result.recording_id = cached.recording_id if cached else None
+                    result.recording_id = attempt.recording_id
                     result.fingerprint_label = f"{label or 'no match'} (alternate candidate)"
                 return dl_file, "", (entry if index > 0 else None)
             last_error = err
@@ -1427,6 +1481,8 @@ class MusicDownloader:
 
     def _accepts_alternate(self, entry: dict) -> bool:
         """Apply the active selection policy to the replacement's own verdict."""
+        if entry.get("_release_conflict") or entry.get("_role_risk"):
+            return False
         if entry.get("_review_reason") or entry.get("_decision_failed_gates"):
             return False
         if self.decision_classifier is not None:
@@ -1489,7 +1545,11 @@ class MusicDownloader:
             result.status = "skipped"
             return best, ranked, src
         self.events.on_search_start(artist, song, "parallel sources")
+        notes: list[str] = []
+        opts["catalog_notes"] = notes
         search_kwargs = {"executor": executor} if executor is not None else {}
+        started = time.monotonic()
+        result.decision_id = uuid4().hex
         raw = search_all_sources(
             artist,
             song,
@@ -1500,7 +1560,11 @@ class MusicDownloader:
             config=self.config,
             **search_kwargs,
         )
+        result.stage_ms["retrieval"] = round((time.monotonic() - started) * 1000, 2)
         if raw:
+            started = time.monotonic()
+            if mb_data:
+                raw = [dict(row, _reference_album=mb_data.get("album"), _reference_recording=mb_data.get("mb_id")) for row in raw]
             found, ranked = select_best_result(
                 raw,
                 artist,
@@ -1514,6 +1578,7 @@ class MusicDownloader:
                 self.score_threshold,
                 self.channel_trust if self.channel_search else None,
             )
+            result.stage_ms["ranking"] = round((time.monotonic() - started) * 1000, 2)
             has_sel = hasattr(self.events, "selector_fn") and callable(self.events.selector_fn)
             has_con = hasattr(self.events, "confirm_fn") and callable(self.events.confirm_fn)
             if not ranked:
@@ -1525,6 +1590,7 @@ class MusicDownloader:
                 decision_best = None
                 decision_ranked = None
                 decision_error = None
+                started = time.monotonic()
                 try:
                     decision_best, decision_ranked = self.decision_classifier.select(
                         artist,
@@ -1533,6 +1599,12 @@ class MusicDownloader:
                         reference_metadata=mb_data,
                         runs=self.decision_runs,
                     )
+                    if self.config.ACCEPTANCE_CALIBRATION:
+                        from .learned import acceptance
+                        for candidate, _, _ in decision_ranked:
+                            candidate["_acceptance_probability"] = acceptance(
+                                candidate, self.config.ACCEPTANCE_CALIBRATION
+                            )
                 except JevEvaluationError as exc:
                     decision_error = exc
                     # Reported once per run, not once per song: a provider that
@@ -1545,6 +1617,7 @@ class MusicDownloader:
                     if notice:
                         self.events.on_warn(notice)
 
+                result.stage_ms["inference"] = round((time.monotonic() - started) * 1000, 2)
                 if decision_ranked:
                     ranked = decision_ranked
                 result.selection_method = self.decision_provider
@@ -1558,11 +1631,13 @@ class MusicDownloader:
                         and not entry.get("_decision_failed_gates")
                         and not entry.get("_review_reason")
                         and not entry.get("_edition_risk")
+                        and not entry.get("_role_risk")
+                        and not (decision_error and needs_model_review(entry, artist, song, mb_data))
                         and entry.get("_decision_stable", True)
                         and entry.get("_decision_evaluated") is not False
                         and entry.get("_heuristic_score", entry.get("_composite_score", 0))
                         >= max(self.score_threshold, self.config.SCORE_THRESHOLD_SKIP_FINGERPRINT)
-                        and entry.get("_decision_contract") != 4
+                        and (entry.get("_decision_contract") or 0) < 4
                     ),
                     None,
                 )
@@ -1618,14 +1693,19 @@ class MusicDownloader:
             for s in self.sources:
                 self.events.on_no_results(artist, song, s)
         if ranked:
+            from .active_review import capture_competition
+            capture_competition(ranked)
             self._log_decision_calibration(
-                artist, song, ranked, best, result.reason or result.selection_method
+                artist, song, ranked, best, result.reason or result.selection_method, result.decision_id
             )
         if best is None:
             if result.reason is None:
+                result.decision_needs_review = True
                 self.events.on_search_failed(artist, song, self.sources)
                 result.reason = "No valid result"
-            self._persist(
+            if notes:
+                result.reason += f" ({notes[0]})"
+            self._save_result(
                 state,
                 state_lock,
                 key,
@@ -1673,6 +1753,7 @@ class MusicDownloader:
         elif self.skip_fingerprint:
             fp_label = "disabled -- --skip-fingerprint"
         if needs:
+            result.recording_id = None
             self.events.on_fingerprint_start(artist, song, self.config.PARTIAL_DOWNLOAD_SECONDS)
             # A remembered verdict costs nothing, and the same upload is a
             # candidate for several songs of an artist and for every --retry.
@@ -1698,15 +1779,23 @@ class MusicDownloader:
                     fp_label = "fingerprint check did not complete"
             else:
                 try:
-                    fp_ok, fp_conf, fp_title, fp_label = self._fingerprint_one(
+                    fp_ok, fp_conf, fp_title, fp_label, *ids = self._fingerprint_one(
                         url,
                         artist,
                         song,
                         output_dir,
                         expected_duration=int(result.duration_seconds or 0) or None,
+                        **({"audio_entry": best} if self.config.AUDIO_MODELS else {}),
                     )
+                    result.recording_id = ids[0] if ids else None
                 finally:
                     release_fingerprint_slot(self._fingerprint_cache, url, artist, song)
+            if cached is not None:
+                result.recording_id = cached.recording_id
+            if fp_ok and not self._matches_recording(best or {}, result.recording_id):
+                fp_ok = False
+                fp_label = "Different MusicBrainz recording"
+                result.recording_id = None
             if not fp_ok:
                 if fp_conf > 0.4:
                     self.events.on_fingerprint_low_confidence(artist, song, fp_title)
@@ -1720,6 +1809,14 @@ class MusicDownloader:
                     fp_label = "no AcoustID match"
         return fp_ok, fp_conf, fp_title, fp_label
 
+    @staticmethod
+    def _matches_recording(entry, recording_id):
+        required = entry.get("_required_recording") or entry.get("recording_id")
+        reference = entry.get("_reference_recording")
+        if required:
+            return required == recording_id
+        return not reference or reference == recording_id
+
     def _fingerprint_one(
         self,
         url: str,
@@ -1727,7 +1824,8 @@ class MusicDownloader:
         song: str,
         output_dir: Path,
         expected_duration: Optional[int] = None,
-    ) -> tuple[bool, float, Optional[str], Optional[str]]:
+        audio_entry: Optional[dict] = None,
+    ) -> tuple[bool, float, Optional[str], Optional[str], Optional[str]]:
         """Partial-download one candidate, fingerprint it, and cache the verdict.
 
         The semaphore wraps the partial download as well as the lookup. That is
@@ -1755,7 +1853,7 @@ class MusicDownloader:
                 )
                 if partial is None:
                     self.events.on_fingerprint_partial_failed(artist, song)
-                    return False, 0.0, None, "partial download failed"
+                    return False, 0.0, None, "partial download failed", None
 
                 recording_ids: list[str] = []
                 verified, confidence, title = verify_fingerprint(
@@ -1787,7 +1885,9 @@ class MusicDownloader:
                         verified, confidence, title, recording_ids[0] if recording_ids else None
                     ),
                 )
-                return verified, confidence, title, label
+                if audio_entry is not None and (verified or confidence < self.config.FINGERPRINT_MIN_CONFIDENCE):
+                    self._inspect_audio(audio_entry, partial, artist, song)
+                return verified, confidence, title, label, recording_ids[0] if recording_ids else None
         finally:
             if partial and partial.exists():
                 partial.unlink(missing_ok=True)
@@ -1819,11 +1919,26 @@ class MusicDownloader:
     @staticmethod
     def _copy_decision(result: "DownloadResult", entry: dict) -> None:
         """Move a decision model's verdict from a candidate entry onto the result."""
+        from .learned import FEATURES, features
+
+        result.selection_snapshot = None
+        result.audio_evidence = entry.get("_audio_evidence")
+        if media_id(entry) and "_main_title" in entry and not entry.get("_confirmed"):
+            result.selection_snapshot = {
+                "media": f"{platform(entry)}:{media_id(entry)}",
+                "features": dict(zip(FEATURES, features(entry), strict=True)),
+                "competition": entry.get("_competition"),
+                "provider": entry.get("_decision_provider", "heuristic"),
+                "model": entry.get("_decision_model"),
+                "contract": entry.get("_decision_contract"),
+                "score": entry.get("_decision_score"),
+            }
         result.decision_provider = str(
             entry.get("_decision_provider") or result.decision_provider
         ).lower()
         result.decision_contract = entry.get("_decision_contract")
         result.calibrated_probability = entry.get("_calibrated_probability")
+        result.acceptance_probability = entry.get("_acceptance_probability")
         result.decision_stability_measured = bool(entry.get("_decision_stability_measured"))
         result.decision_probability = entry.get("_decision_probability")
         result.decision_samples = list(entry.get("_decision_samples") or [])
@@ -1839,7 +1954,7 @@ class MusicDownloader:
         result.decision_confidence = entry.get("_decision_confidence")
 
     def _log_decision_calibration(
-        self, artist: str, song: str, ranked: list, decision_best: Optional[dict], reason=None
+        self, artist: str, song: str, ranked: list, decision_best: Optional[dict], reason=None, decision_id=None
     ) -> None:
         """Append one JSONL record per song with every gate score.
 
@@ -1881,9 +1996,13 @@ class MusicDownloader:
                     "source": entry.get("_source"),
                     "hits": entry.get("_hits", []),
                     "calibrated_probability": entry.get("_calibrated_probability"),
+                    "acceptance_probability": entry.get("_acceptance_probability"),
                     "album": entry.get("album"),
                     "artists": entry.get("artists"),
                     "version": entry.get("_decision_contract"),
+                    "questions": entry.get("_decision_questions", []),
+                    "comparison": entry.get("_decision_comparison"),
+                    "reference_duration": entry.get("_reference_duration"),
                     "reason": entry.get("_review_reason"),
                     "evidence": entry.get("_heuristic_breakdown", entry.get("_score_breakdown")),
                     "title": entry.get("title"),
@@ -1892,6 +2011,7 @@ class MusicDownloader:
                     "heuristic": heuristic(entry),
                     "provenance": provenance_signal(entry, artist),
                     "evaluated": bool(entry.get("_decision_evaluated")),
+                    "score": entry.get("_decision_score"),
                     "eligible": entry.get("_decision_eligible"),
                     "shielded": bool(entry.get("_decision_shielded")),
                     "failed_gates": list(entry.get("_decision_failed_gates") or []),
@@ -1913,11 +2033,13 @@ class MusicDownloader:
             )
 
         record = {
+            "event": "selection",
+            "decision_id": decision_id,
             "artist": artist,
             "song": song,
             "contract": next(
                 (r["_decision_contract"] for r, _, _ in ranked if r.get("_decision_contract")),
-                4 if any("_main_title" in r for r, _, _ in ranked) else QUESTION_CONTRACT_VERSION,
+                RECORDING_CONTRACT if any("_main_title" in r for r, _, _ in ranked) else QUESTION_CONTRACT_VERSION,
             ),
             "provider": self.decision_provider,
             "model": str(
@@ -1931,6 +2053,12 @@ class MusicDownloader:
             "threshold": self.decision_threshold,
             "candidates": candidates,
         }
+        self._append_decision_event(record)
+
+    def _append_decision_event(self, record):
+        path = (self.config.DECISION_CALIBRATION_LOG or "").strip()
+        if not path:
+            return
         line = json.dumps(record, ensure_ascii=False)
         with self._calibration_lock:
             try:
@@ -2064,9 +2192,10 @@ class MusicDownloader:
                 return entry, False, 0.0, None
             cached = self._fingerprint_cache.get(url, artist, song)
             if cached is not None:
+                entry["_fp_id"] = cached.recording_id
                 return entry, cached.verified, cached.confidence, cached.matched_title
             try:
-                verified, confidence, title, _label = self._fingerprint_one(
+                verified, confidence, title, _label, *ids = self._fingerprint_one(
                     url,
                     artist,
                     song,
@@ -2076,6 +2205,7 @@ class MusicDownloader:
                     # the wrong track.
                     expected_duration=int(entry.get("duration") or 0) or None,
                 )
+                entry["_fp_id"] = ids[0] if ids else None
             except Exception:
                 return entry, False, 0.0, None
             return entry, verified, confidence, title
@@ -2088,8 +2218,9 @@ class MusicDownloader:
                 entry, verified, confidence, title = future.result()
             except Exception:
                 continue
-            if verified:
+            if verified and self._matches_recording(entry, entry.get("_fp_id")):
                 self._adopt_candidate(result, entry)
+                result.recording_id = entry.get("_fp_id")
                 result.decision_needs_review = self._needs_review(result)
                 return True, confidence, title, f"verified next candidate {confidence:.0%}"
         return False, 0.0, None, "low confidence (no alternate match)"
@@ -2122,7 +2253,7 @@ class MusicDownloader:
         result.duration_verified = duration_ok
         if failure:
             result.reason = failure
-            self._persist(
+            self._save_result(
                 state,
                 state_lock,
                 key,
@@ -2149,7 +2280,7 @@ class MusicDownloader:
             result.silence_ratio = silence_ratio
             if silence_failure:
                 result.reason = silence_failure
-                self._persist(
+                self._save_result(
                     state,
                     state_lock,
                     key,
@@ -2183,7 +2314,7 @@ class MusicDownloader:
             self.events,
         ):
             result.reason = "Metadata integrity check failed"
-            self._persist(
+            self._save_result(
                 state,
                 state_lock,
                 key,
@@ -2209,7 +2340,7 @@ class MusicDownloader:
         result.genre = musicbrainz_data.get("genre") if musicbrainz_data else None
         result.silence_ratio = silence_ratio
         result.duration_verified = duration_ok
-        self._persist(
+        self._save_result(
             state,
             state_lock,
             key,
@@ -2247,6 +2378,20 @@ class MusicDownloader:
                     yield from MusicDownloader._iter_entries(e)
             return
         yield data
+
+    def _save_result(self, *args, **kwargs):
+        self._persist(*args, **kwargs)
+        result = kwargs.get("result")
+        if result and result.decision_id and self.config.DECISION_CALIBRATION_LOG:
+            self._append_decision_event({
+                "event": "outcome",
+                "decision_id": result.decision_id,
+                "artist": result.artist, "song": result.song,
+                "initial_id": result.initial_candidate_id, "final_id": result.final_candidate_id,
+                "source": result.source, "status": result.status, "reason": result.reason,
+                "review": result.decision_needs_review, "stage_ms": result.stage_ms, "queue_ms": result.queue_ms,
+                "fingerprint_verified": result.fingerprint_verified, "recording_id": result.recording_id,
+            })
 
     @staticmethod
     def _persist(

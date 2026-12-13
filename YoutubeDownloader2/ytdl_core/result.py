@@ -26,6 +26,9 @@ class DownloadResult:
     heuristic_score: int = 0
     composite_score: int = 0
     score_breakdown: dict[str, int] = field(default_factory=dict)
+    decision_id: Optional[str] = None
+    selection_snapshot: Optional[dict] = None
+    audio_evidence: Optional[dict] = None
     initial_candidate_id: Optional[str] = None
     final_candidate_id: Optional[str] = None
     recording_id: Optional[str] = None
@@ -47,6 +50,7 @@ class DownloadResult:
     stage_ms: dict[str, float] = field(default_factory=dict)
     queue_ms: dict[str, float] = field(default_factory=dict)
     calibrated_probability: Optional[float] = None
+    acceptance_probability: Optional[float] = None
     candidates_ranked: int = 0
     fallback_used: bool = False
 

@@ -1,0 +1,62 @@
+{
+  "features": [
+    "title",
+    "credit",
+    "catalog",
+    "duration",
+    "trust",
+    "retrieval",
+    "edition_risk"
+  ],
+  "weights": [
+    0.004027835794288113,
+    0.004027835794288113,
+    0.004027835794288113,
+    6.361276936660527,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "bias": -4.141395716622463,
+  "scale": 1.5349603685896194,
+  "offset": 0.08298063157227203,
+  "test": {
+    "n": 2183,
+    "brier": 0.16523493680241208,
+    "observed": [
+      0.0,
+      0.6255737704918033
+    ],
+    "predicted": [
+      0.008216837354092293,
+      0.6724210801567153
+    ]
+  },
+  "scope": "Experimental release metadata only. Reference duration supplied. No voice labels.",
+  "comparison": {
+    "requests": {
+      "test": 968,
+      "train": 771,
+      "calibrate": 92
+    },
+    "artists": {
+      "test": 10,
+      "train": 20,
+      "calibrate": 10
+    },
+    "evaluated_test_requests": 954,
+    "heuristic_top1": 0.7117400419287212,
+    "logistic": {
+      "brier": 0.16523493680241208,
+      "top1": 0.7127882599580713
+    },
+    "lightgbm": {
+      "brier": 0.16533404900702736,
+      "top1": 0.7127882599580713
+    },
+    "xgboost": {
+      "brier": 0.1653672158718109,
+      "top1": 0.7127882599580713
+    }
+  }
+}

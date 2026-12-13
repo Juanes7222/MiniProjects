@@ -1,0 +1,387 @@
+{
+  "date": "2026-12-13",
+  "trees": 50,
+  "ranker": {
+    "kind": "lambdamart",
+    "features": [
+      "title",
+      "credit",
+      "catalog",
+      "duration",
+      "trust",
+      "retrieval",
+      "edition_risk",
+      "duration_proximity"
+    ],
+    "scale": 1.6200871936609094,
+    "offset": 0.42079540829173234,
+    "comparisons": {
+      "test": 943,
+      "train": 765,
+      "calibrate": 92
+    },
+    "test_candidates": 2135,
+    "brier": 0.14027211952223795,
+    "scope": "Release ID, artist-disjoint splits, simulated +/-3s duration errors. Experimental.",
+    "trials": {
+      "exact": {
+        "heuristic": {
+          "n": 951,
+          "top1": 676,
+          "recall4": 1.0,
+          "mrr": 0.8537504381352962,
+          "ndcg4": 0.8919642387046068
+        },
+        "lambdamart": {
+          "n": 951,
+          "top1": 738,
+          "recall4": 1.0,
+          "mrr": 0.8866982124079916,
+          "ndcg4": 0.9163009524645569
+        }
+      },
+      "jitter_3": {
+        "heuristic": {
+          "n": 951,
+          "top1": 703,
+          "recall4": 1.0,
+          "mrr": 0.8675955134945672,
+          "ndcg4": 0.9021672220341839
+        },
+        "lambdamart": {
+          "n": 951,
+          "top1": 739,
+          "recall4": 1.0,
+          "mrr": 0.8868734665264634,
+          "ndcg4": 0.9164136872061822
+        }
+      },
+      "jitter_10": {
+        "heuristic": {
+          "n": 951,
+          "top1": 627,
+          "recall4": 1.0,
+          "mrr": 0.8266736768314055,
+          "ndcg4": 0.8719113745700902
+        },
+        "lambdamart": {
+          "n": 951,
+          "top1": 619,
+          "recall4": 1.0,
+          "mrr": 0.8219418156326673,
+          "ndcg4": 0.8683936550830841
+        }
+      },
+      "missing": {
+        "heuristic": {
+          "n": 951,
+          "top1": 447,
+          "recall4": 0.9936908517350158,
+          "mrr": 0.7214335786890992,
+          "ndcg4": 0.7912155912925893
+        },
+        "lambdamart": {
+          "n": 951,
+          "top1": 447,
+          "recall4": 0.9936908517350158,
+          "mrr": 0.7214335786890992,
+          "ndcg4": 0.7912155912925893
+        }
+      }
+    }
+  },
+  "acoustic": {
+    "scope": "Synthetic spoken voice over generated tones. No singing or artist labels.",
+    "checks": {
+      "spanish": true,
+      "english": true,
+      "wrong_language": true,
+      "instrumental": true,
+      "missing_vocals": true,
+      "mixed_review": true,
+      "mp3": true,
+      "other_reference": true
+    },
+    "distances": {
+      "instrumental": null,
+      "es": 0.00047,
+      "en": 0.41145,
+      "mixed": 0.21193
+    },
+    "evidence": {
+      "instrumental": {
+        "vocals": "likely_instrumental",
+        "language": null,
+        "votes": [],
+        "vocal_db": [
+          -63.41,
+          -63.41,
+          -63.41,
+          -63.41,
+          -63.41,
+          -63.41,
+          -63.41,
+          -63.41,
+          -63.41,
+          -63.41
+        ]
+      },
+      "es": {
+        "vocals": "present",
+        "language": "es",
+        "votes": [
+          [
+            "es",
+            0.9908
+          ],
+          [
+            "es",
+            0.9866
+          ]
+        ],
+        "vocal_db": [
+          -0.58,
+          -0.65,
+          -0.55,
+          -0.64,
+          -0.66,
+          -0.64,
+          -0.75,
+          -0.63,
+          -0.68,
+          -0.64
+        ]
+      },
+      "en": {
+        "vocals": "present",
+        "language": "en",
+        "votes": [
+          [
+            "en",
+            0.999
+          ],
+          [
+            "en",
+            0.9995
+          ]
+        ],
+        "vocal_db": [
+          -0.82,
+          -0.83,
+          -0.97,
+          -0.84,
+          -0.91,
+          -0.95,
+          -0.81,
+          -0.87,
+          -0.88,
+          -0.92
+        ]
+      },
+      "mixed": {
+        "vocals": "present",
+        "language": null,
+        "votes": [
+          [
+            "es",
+            0.9908
+          ],
+          [
+            "en",
+            0.999
+          ]
+        ],
+        "vocal_db": [
+          -0.58,
+          -0.65,
+          -0.55,
+          -0.64,
+          -0.66,
+          -0.82,
+          -0.83,
+          -0.97,
+          -0.84,
+          -0.91
+        ]
+      },
+      "mp3": {
+        "vocals": "present",
+        "language": "es",
+        "votes": [
+          [
+            "es",
+            0.9891
+          ],
+          [
+            "es",
+            0.9808
+          ]
+        ],
+        "vocal_db": [
+          -0.58,
+          -0.65,
+          -0.55,
+          -0.64,
+          -0.66,
+          -0.64,
+          -0.75,
+          -0.63,
+          -0.68,
+          -0.64
+        ],
+        "fingerprint_distance": 0.00047
+      }
+    }
+  },
+  "review": {
+    "heuristic": {
+      "n": 951,
+      "errors": 248,
+      "previous": {
+        "25": {
+          "wrong": 13,
+          "artists": 2
+        },
+        "50": {
+          "wrong": 26,
+          "artists": 3
+        },
+        "100": {
+          "wrong": 53,
+          "artists": 4
+        },
+        "200": {
+          "wrong": 107,
+          "artists": 6
+        }
+      },
+      "active": {
+        "25": {
+          "wrong": 13,
+          "artists": 10
+        },
+        "50": {
+          "wrong": 27,
+          "artists": 10
+        },
+        "100": {
+          "wrong": 54,
+          "artists": 10
+        },
+        "200": {
+          "wrong": 106,
+          "artists": 10
+        }
+      }
+    },
+    "lambdamart": {
+      "n": 951,
+      "errors": 212,
+      "previous": {
+        "25": {
+          "wrong": 13,
+          "artists": 2
+        },
+        "50": {
+          "wrong": 29,
+          "artists": 3
+        },
+        "100": {
+          "wrong": 57,
+          "artists": 6
+        },
+        "200": {
+          "wrong": 100,
+          "artists": 6
+        }
+      },
+      "active": {
+        "25": {
+          "wrong": 11,
+          "artists": 10
+        },
+        "50": {
+          "wrong": 23,
+          "artists": 10
+        },
+        "100": {
+          "wrong": 55,
+          "artists": 10
+        },
+        "200": {
+          "wrong": 101,
+          "artists": 10
+        }
+      }
+    }
+  },
+  "replay": [
+    {
+      "song": "Cuán Grande",
+      "selected": null,
+      "reverse": null,
+      "eligible": 0
+    },
+    {
+      "song": "Solo Dios",
+      "selected": null,
+      "reverse": null,
+      "eligible": 0
+    },
+    {
+      "song": "Mi Esperanza",
+      "selected": null,
+      "reverse": null,
+      "eligible": 0
+    },
+    {
+      "song": "Alza Tu Voz",
+      "selected": null,
+      "reverse": null,
+      "eligible": 0
+    },
+    {
+      "song": "El Shaddai",
+      "selected": null,
+      "reverse": null,
+      "eligible": 0
+    },
+    {
+      "song": "Fuego",
+      "selected": null,
+      "reverse": null,
+      "eligible": 0
+    },
+    {
+      "song": "Mi Todo Eres Tú",
+      "selected": null,
+      "reverse": null,
+      "eligible": 0
+    },
+    {
+      "song": "Oh Fuego Ven",
+      "selected": "_l31mefbaYs",
+      "reverse": "_l31mefbaYs",
+      "eligible": 1
+    },
+    {
+      "song": "Vámonos Hermanos",
+      "selected": null,
+      "reverse": null,
+      "eligible": 0
+    },
+    {
+      "song": "De Gloria En Gloria",
+      "selected": "E_ryat31qT8",
+      "reverse": "E_ryat31qT8",
+      "eligible": 6
+    },
+    {
+      "song": "Majestuoso Poderoso",
+      "selected": "JNsrGoMZLq4",
+      "reverse": "JNsrGoMZLq4",
+      "eligible": 6
+    }
+  ],
+  "tests": 904
+}

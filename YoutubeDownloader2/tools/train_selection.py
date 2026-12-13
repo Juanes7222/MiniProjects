@@ -25,10 +25,28 @@ def samples(cases):
             raise ValueError("Each labelled request needs split=train, calibrate or test")
         if artists.setdefault(artist, split) != split:
             raise ValueError("An artist appears in more than one split")
-        rows = rank_results(c["pool"], c["artist"], c["song"], None, Config())
+        rows = rank_results(
+            c["pool"], c["artist"], c["song"], c.get("reference_duration"), Config()
+        )
         for row, score, _ in rows:
             if score >= Config.SCORE_THRESHOLD_REJECT:
                 partitions[split].append((features(row), int(media_id(row) in c["expected"])))
+    return validate_partitions(partitions)
+
+
+def feedback_samples(path):
+    from tools.acceptance import artist_split, reviewed
+    from ytdl_core.matching import load_rules
+
+    parts = defaultdict(list)
+    for artist, snapshot, label in reviewed(load_rules(path)):
+        fields = snapshot.get("features", {})
+        if set(fields) == set(FEATURES):
+            parts[artist_split(artist)].append(([fields[k] for k in FEATURES], label))
+    return validate_partitions(parts)
+
+
+def validate_partitions(partitions):
     for split in ("train", "calibrate", "test"):
         if {y for _, y in partitions[split]} != {0, 1}:
             raise ValueError(f"Missing independently labelled positives or negatives in {split}")
@@ -36,7 +54,10 @@ def samples(cases):
 
 
 def train(cases):
-    partitions = samples(cases)
+    return fit_ranker(samples(cases))
+
+
+def fit_ranker(partitions):
     from sklearn.linear_model import LogisticRegression
     from sklearn.calibration import calibration_curve
     from sklearn.metrics import brier_score_loss
@@ -69,7 +90,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("labels", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--feedback", action="store_true", help="Read explicit reviews from the selection rules"
+    )
     args = parser.parse_args()
-    model = train(json.loads(args.labels.read_text(encoding="utf8")))
+    if args.feedback:
+        model = fit_ranker(feedback_samples(args.labels))
+    else:
+        model = train(json.loads(args.labels.read_text(encoding="utf8")))
     args.output.write_text(json.dumps(model, indent=2), encoding="utf8")
     print(model["test"])

@@ -1,0 +1,2578 @@
+{
+  "date": "2026-12-13",
+  "scope": "Local inference on metadata only. expected_ids null = unlabelled, [] = require abstention. Selected null = review. Counts and gates from forward pass. Reversed pass listed separately.",
+  "models": {
+    "decider": {
+      "checkpoint": "Mapika/decider-4b@v2",
+      "sets": {
+        "v5questions": {
+          "summary": {
+            "cases": 14,
+            "labelled": 14,
+            "correct": 8,
+            "accepted": 12,
+            "order_changes": 0,
+            "calls": 14,
+            "questions": 41
+          },
+          "rows": [
+            {
+              "case": "lead",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "author_only",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "late_credit",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "guest_only",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                3
+              ],
+              "gates": {
+                "track": [
+                  "artist"
+                ]
+              }
+            },
+            {
+              "case": "live_backing",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "live_remix",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "translated",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "alias",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "excerpt",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                3
+              ],
+              "gates": {
+                "track": [
+                  "version"
+                ]
+              }
+            },
+            {
+              "case": "short_unknown",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "remaster",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "complete",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "credits",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "mixed",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            }
+          ]
+        },
+        "v6questions": {
+          "summary": {
+            "cases": 14,
+            "labelled": 14,
+            "correct": 14,
+            "accepted": 6,
+            "order_changes": 0,
+            "calls": 14,
+            "questions": 37
+          },
+          "rows": [
+            {
+              "case": "lead",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "author_only",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                2
+              ],
+              "gates": {
+                "track": [
+                  "conflicting_lead"
+                ]
+              }
+            },
+            {
+              "case": "late_credit",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                2
+              ],
+              "gates": {
+                "track": [
+                  "conflicting_lead"
+                ]
+              }
+            },
+            {
+              "case": "guest_only",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                2
+              ],
+              "gates": {
+                "track": [
+                  "conflicting_lead",
+                  "artist"
+                ]
+              }
+            },
+            {
+              "case": "live_backing",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                3
+              ],
+              "gates": {
+                "track": [
+                  "version"
+                ]
+              }
+            },
+            {
+              "case": "live_remix",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                3
+              ],
+              "gates": {
+                "track": [
+                  "remix"
+                ]
+              }
+            },
+            {
+              "case": "translated",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                3
+              ],
+              "gates": {
+                "track": [
+                  "language"
+                ]
+              }
+            },
+            {
+              "case": "alias",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "excerpt",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                3
+              ],
+              "gates": {
+                "track": [
+                  "shorter_than_reference",
+                  "excerpt"
+                ]
+              }
+            },
+            {
+              "case": "short_unknown",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                3
+              ],
+              "gates": {
+                "track": [
+                  "shorter_than_reference"
+                ]
+              }
+            },
+            {
+              "case": "remaster",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "complete",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "credits",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "mixed",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            }
+          ]
+        },
+        "v6regular": {
+          "summary": {
+            "cases": 16,
+            "labelled": 6,
+            "correct": 6,
+            "accepted": 4,
+            "order_changes": 0,
+            "calls": 6,
+            "questions": 62
+          },
+          "rows": [
+            {
+              "case": "capture",
+              "artist": "Jose Luis Reyes",
+              "song": "Cuán Grande",
+              "pool": 48,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "capture",
+              "artist": "Jose Luis Reyes",
+              "song": "Solo Dios",
+              "pool": 49,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "capture",
+              "artist": "Jose Luis Reyes",
+              "song": "Mi Esperanza",
+              "pool": 48,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "capture",
+              "artist": "Jose Luis Reyes",
+              "song": "Alza Tu Voz",
+              "pool": 46,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "capture",
+              "artist": "Juan Carlos Alvarado",
+              "song": "El Shaddai",
+              "pool": 44,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "capture",
+              "artist": "Juan Carlos Alvarado",
+              "song": "Fuego",
+              "pool": 37,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "capture",
+              "artist": "Juan Carlos Alvarado",
+              "song": "Mi Todo Eres Tú",
+              "pool": 54,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "capture",
+              "artist": "Los Hijos Del Rey",
+              "song": "Oh Fuego Ven",
+              "pool": 45,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                2
+              ],
+              "gates": {
+                "_l31mefbaYs": [
+                  "unresolved_performer"
+                ]
+              }
+            },
+            {
+              "case": "capture",
+              "artist": "Los Hijos Del Rey",
+              "song": "Vámonos Hermanos",
+              "pool": 47,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "capture",
+              "artist": "Marcos Witt",
+              "song": "De Gloria En Gloria",
+              "pool": 33,
+              "expected_ids": [
+                "E_ryat31qT8",
+                "4iUEq3VOHos"
+              ],
+              "selected": "E_ryat31qT8",
+              "reversed_selected": "E_ryat31qT8",
+              "questions_per_call": [
+                16
+              ],
+              "gates": {
+                "Rz0RHeqagHM": [
+                  "conflicting_releases",
+                  "unresolved_edition"
+                ],
+                "x82yM76D3Fk": [
+                  "conflicting_releases",
+                  "unresolved_edition"
+                ]
+              }
+            },
+            {
+              "case": "capture",
+              "artist": "Marcos Witt",
+              "song": "Majestuoso Poderoso",
+              "pool": 32,
+              "expected_ids": null,
+              "selected": "JNsrGoMZLq4",
+              "reversed_selected": "JNsrGoMZLq4",
+              "questions_per_call": [
+                16
+              ],
+              "gates": {
+                "2NSjg6Tdmq4": [
+                  "conflicting_releases",
+                  "unresolved_edition"
+                ],
+                "Zaucl11fdts": [
+                  "conflicting_releases",
+                  "unresolved_edition"
+                ]
+              }
+            },
+            {
+              "case": "ambiguous",
+              "artist": "Marcos Witt",
+              "song": "De Gloria En Gloria",
+              "pool": 5,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                19
+              ],
+              "gates": {
+                "ZcfuYKWpM0Q": [
+                  "unrequested_language_edition"
+                ],
+                "E_ryat31qT8": [
+                  "conflicting_releases",
+                  "unresolved_edition"
+                ],
+                "TZNm3f63h8A": [
+                  "conflicting_releases",
+                  "unresolved_edition"
+                ],
+                "qTZKjZdA0JE": [
+                  "conflicting_releases",
+                  "unresolved_edition"
+                ]
+              }
+            },
+            {
+              "case": "explicit",
+              "artist": "Marcos Witt",
+              "song": "De Gloria En Gloria",
+              "pool": 5,
+              "expected_ids": [
+                "E_ryat31qT8"
+              ],
+              "selected": "E_ryat31qT8",
+              "reversed_selected": "E_ryat31qT8",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "instrumental",
+              "artist": "Marcos Witt",
+              "song": "De Gloria En Gloria",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "guest",
+              "artist": "Marcos Witt",
+              "song": "De Gloria En Gloria",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "same_recording",
+              "artist": "Marcos Witt",
+              "song": "De Gloria En Gloria",
+              "pool": 2,
+              "expected_ids": [
+                "E_ryat31qT8",
+                "reissued"
+              ],
+              "selected": "E_ryat31qT8",
+              "reversed_selected": "E_ryat31qT8",
+              "questions_per_call": [
+                6
+              ]
+            }
+          ]
+        },
+        "v6tie": {
+          "summary": {
+            "cases": 1,
+            "labelled": 0,
+            "correct": 0,
+            "accepted": 0,
+            "order_changes": 0,
+            "calls": 2,
+            "questions": 6
+          },
+          "rows": [
+            {
+              "case": "capture",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 2,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                4,
+                2
+              ],
+              "gates": {
+                "second": [
+                  "finalists_unknown"
+                ],
+                "track": [
+                  "finalists_unknown"
+                ]
+              },
+              "comparison": {
+                "votes": [
+                  "unknown",
+                  "unknown"
+                ],
+                "result": "unknown"
+              }
+            }
+          ]
+        },
+        "v6albums": {
+          "summary": {
+            "cases": 40,
+            "labelled": 40,
+            "correct": 40,
+            "accepted": 40,
+            "order_changes": 0,
+            "calls": 40,
+            "questions": 85
+          },
+          "rows": [
+            {
+              "case": "capture",
+              "artist": "Vino Nuevo",
+              "song": "Levanto Mis Manos",
+              "pool": 2,
+              "expected_ids": [
+                "-FEPaX6G3Lg"
+              ],
+              "selected": "-FEPaX6G3Lg",
+              "reversed_selected": "-FEPaX6G3Lg",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Marco Barrientos",
+              "song": "Abba Padre",
+              "pool": 2,
+              "expected_ids": [
+                "zOv40vos8TQ"
+              ],
+              "selected": "zOv40vos8TQ",
+              "reversed_selected": "zOv40vos8TQ",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Marcos Yaroide",
+              "song": "Mi Trabajo Es Creer",
+              "pool": 2,
+              "expected_ids": [
+                "xqfec8AMUm4"
+              ],
+              "selected": "xqfec8AMUm4",
+              "reversed_selected": "xqfec8AMUm4",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Pahola Marino",
+              "song": "Guardame Senor",
+              "pool": 2,
+              "expected_ids": [
+                "2f2kCkCUaYg"
+              ],
+              "selected": "2f2kCkCUaYg",
+              "reversed_selected": "2f2kCkCUaYg",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Marcos Witt",
+              "song": "Poderoso",
+              "pool": 5,
+              "expected_ids": [
+                "xAXveXTSlPc"
+              ],
+              "selected": "xAXveXTSlPc",
+              "reversed_selected": "xAXveXTSlPc",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Jesús Adrián Romero",
+              "song": "Al Que Me Ciñe",
+              "pool": 2,
+              "expected_ids": [
+                "Amc6nkJMFtc"
+              ],
+              "selected": "Amc6nkJMFtc",
+              "reversed_selected": "Amc6nkJMFtc",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Marino",
+              "song": "La Iglesia del Señor",
+              "pool": 2,
+              "expected_ids": [
+                "hf4U3BuJp9I"
+              ],
+              "selected": "hf4U3BuJp9I",
+              "reversed_selected": "hf4U3BuJp9I",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Miguel Cassina",
+              "song": "Jesús Es Rey",
+              "pool": 2,
+              "expected_ids": [
+                "rWCLU-SeB-g"
+              ],
+              "selected": "rWCLU-SeB-g",
+              "reversed_selected": "rWCLU-SeB-g",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Generación 12",
+              "song": "Me Apasionas",
+              "pool": 2,
+              "expected_ids": [
+                "0gDHy4uihzo"
+              ],
+              "selected": "0gDHy4uihzo",
+              "reversed_selected": "0gDHy4uihzo",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Manuel Bonilla",
+              "song": "Blanca Navidad",
+              "pool": 2,
+              "expected_ids": [
+                "9aL53H8wgzI"
+              ],
+              "selected": "9aL53H8wgzI",
+              "reversed_selected": "9aL53H8wgzI",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Los Hijos Del Rey",
+              "song": "Tengo Un Dios Que Todo Lo Puede",
+              "pool": 4,
+              "expected_ids": [
+                "cB5SkesW2WA"
+              ],
+              "selected": "cB5SkesW2WA",
+              "reversed_selected": "cB5SkesW2WA",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Trio Hermanos Devia",
+              "song": "La Regla de Oro",
+              "pool": 2,
+              "expected_ids": [
+                "afMi5-iLXgo"
+              ],
+              "selected": "afMi5-iLXgo",
+              "reversed_selected": "afMi5-iLXgo",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "René González",
+              "song": "No Importa",
+              "pool": 2,
+              "expected_ids": [
+                "D-WJYstnOkI"
+              ],
+              "selected": "D-WJYstnOkI",
+              "reversed_selected": "D-WJYstnOkI",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Dúo Hermanos Devia",
+              "song": "Mensaje de Amor",
+              "pool": 2,
+              "expected_ids": [
+                "AKbOi633miA"
+              ],
+              "selected": "AKbOi633miA",
+              "reversed_selected": "AKbOi633miA",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Alejandro Alonso",
+              "song": "Heme Aquí",
+              "pool": 2,
+              "expected_ids": [
+                "G8fplZ0EQ5g"
+              ],
+              "selected": "G8fplZ0EQ5g",
+              "reversed_selected": "G8fplZ0EQ5g",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Julio Melgar",
+              "song": "Espiritu Santo (En Vivo)",
+              "pool": 2,
+              "expected_ids": [
+                "ZLIpE1C6z_Q"
+              ],
+              "selected": "ZLIpE1C6z_Q",
+              "reversed_selected": "ZLIpE1C6z_Q",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Abel Zavala",
+              "song": "Ven a Mi Casa",
+              "pool": 2,
+              "expected_ids": [
+                "dHr_O4aVso0"
+              ],
+              "selected": "dHr_O4aVso0",
+              "reversed_selected": "dHr_O4aVso0",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Dahaira",
+              "song": "No Hay Otro Lugar (feat. Chriss Disla)",
+              "pool": 2,
+              "expected_ids": [
+                "sH2AeOkesuo"
+              ],
+              "selected": "sH2AeOkesuo",
+              "reversed_selected": "sH2AeOkesuo",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Danny Berrios",
+              "song": "Dios Está Contigo",
+              "pool": 2,
+              "expected_ids": [
+                "6x5YA1P7Jhc"
+              ],
+              "selected": "6x5YA1P7Jhc",
+              "reversed_selected": "6x5YA1P7Jhc",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Juan Carlos Alvarado",
+              "song": "¡Glorificate!",
+              "pool": 3,
+              "expected_ids": [
+                "Zeb75PsAr5M"
+              ],
+              "selected": "Zeb75PsAr5M",
+              "reversed_selected": "Zeb75PsAr5M",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Danilo Montero",
+              "song": "Unidos Por Su Sangre - En Vivo",
+              "pool": 2,
+              "expected_ids": [
+                "CtFceAL3qVU"
+              ],
+              "selected": "CtFceAL3qVU",
+              "reversed_selected": "CtFceAL3qVU",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Ricardo Rodríguez",
+              "song": "Pon Aceite En Mi Lampara/Saturame Señor/Ven, Ven, Ven (En Vivo)",
+              "pool": 2,
+              "expected_ids": [
+                "0ALnFjxPKQk"
+              ],
+              "selected": "0ALnFjxPKQk",
+              "reversed_selected": "0ALnFjxPKQk",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Roberto Orellana",
+              "song": "Gloria a Dios en las Alturas",
+              "pool": 2,
+              "expected_ids": [
+                "uvIS_On6U2E"
+              ],
+              "selected": "uvIS_On6U2E",
+              "reversed_selected": "uvIS_On6U2E",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Jose Luis Reyes",
+              "song": "Lluvia",
+              "pool": 2,
+              "expected_ids": [
+                "qP0SKHDHAgI"
+              ],
+              "selected": "qP0SKHDHAgI",
+              "reversed_selected": "qP0SKHDHAgI",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Cesar Dario",
+              "song": "Padre",
+              "pool": 2,
+              "expected_ids": [
+                "uerFGVCbaUo"
+              ],
+              "selected": "uerFGVCbaUo",
+              "reversed_selected": "uerFGVCbaUo",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Ingrid Rosario",
+              "song": "Te Bendeciré",
+              "pool": 2,
+              "expected_ids": [
+                "rdKksxnYqz4"
+              ],
+              "selected": "rdKksxnYqz4",
+              "reversed_selected": "rdKksxnYqz4",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Marcos Vidal",
+              "song": "Cara A Cara",
+              "pool": 2,
+              "expected_ids": [
+                "YFiuHTnwJw4"
+              ],
+              "selected": "YFiuHTnwJw4",
+              "reversed_selected": "YFiuHTnwJw4",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Jorge Lozano",
+              "song": "Arde De Pasion",
+              "pool": 2,
+              "expected_ids": [
+                "kpRF9EeTbDo"
+              ],
+              "selected": "kpRF9EeTbDo",
+              "reversed_selected": "kpRF9EeTbDo",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "New Wine",
+              "song": "I'm Gonna Clap My Hands",
+              "pool": 2,
+              "expected_ids": [
+                "yhZawAN5PX0"
+              ],
+              "selected": "yhZawAN5PX0",
+              "reversed_selected": "yhZawAN5PX0",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Ricardo Quinteros",
+              "song": "Lo que Necesito (Si tu Vas en mi Barca)",
+              "pool": 3,
+              "expected_ids": [
+                "ZxbT5-EpedI"
+              ],
+              "selected": "ZxbT5-EpedI",
+              "reversed_selected": "ZxbT5-EpedI",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Renan Carias",
+              "song": "Vencerán",
+              "pool": 2,
+              "expected_ids": [
+                "zYJOaAVqQNQ"
+              ],
+              "selected": "zYJOaAVqQNQ",
+              "reversed_selected": "zYJOaAVqQNQ",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Stanislao Marino",
+              "song": "Soy Evangélico",
+              "pool": 2,
+              "expected_ids": [
+                "5yAf3WXCEwc"
+              ],
+              "selected": "5yAf3WXCEwc",
+              "reversed_selected": "5yAf3WXCEwc",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Vicente Montano",
+              "song": "The Lord Is My Light",
+              "pool": 2,
+              "expected_ids": [
+                "eN_-f0rPrGA"
+              ],
+              "selected": "eN_-f0rPrGA",
+              "reversed_selected": "eN_-f0rPrGA",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Oscar Ruiz",
+              "song": "Que Difícil",
+              "pool": 2,
+              "expected_ids": [
+                "h0Q5JV1NEuI"
+              ],
+              "selected": "h0Q5JV1NEuI",
+              "reversed_selected": "h0Q5JV1NEuI",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Benjamin Rivera",
+              "song": "Estás Aquí",
+              "pool": 2,
+              "expected_ids": [
+                "Na-emJxAfUQ"
+              ],
+              "selected": "Na-emJxAfUQ",
+              "reversed_selected": "Na-emJxAfUQ",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Abraham Zelada",
+              "song": "Acuérdate",
+              "pool": 2,
+              "expected_ids": [
+                "vffJA7c789s"
+              ],
+              "selected": "vffJA7c789s",
+              "reversed_selected": "vffJA7c789s",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Barak",
+              "song": "Ven Espíritu Santo",
+              "pool": 2,
+              "expected_ids": [
+                "HjlW35kQRyc"
+              ],
+              "selected": "HjlW35kQRyc",
+              "reversed_selected": "HjlW35kQRyc",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Marcos Brunet",
+              "song": "Tus caminos",
+              "pool": 2,
+              "expected_ids": [
+                "QQJ5xfbk6Oc"
+              ],
+              "selected": "QQJ5xfbk6Oc",
+              "reversed_selected": "QQJ5xfbk6Oc",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Melissa",
+              "song": "Mi presente",
+              "pool": 2,
+              "expected_ids": [
+                "H8iSfVUrhL4"
+              ],
+              "selected": "H8iSfVUrhL4",
+              "reversed_selected": "H8iSfVUrhL4",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Marcela Gándara",
+              "song": "A Ti Sea La Gloria",
+              "pool": 2,
+              "expected_ids": [
+                "hCgP5pmGOgc"
+              ],
+              "selected": "hCgP5pmGOgc",
+              "reversed_selected": "hCgP5pmGOgc",
+              "questions_per_call": [
+                2
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "kev": {
+      "checkpoint": "jaredpalmer/kev-4b@v1.0",
+      "sets": {
+        "v5questions": {
+          "summary": {
+            "cases": 14,
+            "labelled": 14,
+            "correct": 6,
+            "accepted": 14,
+            "order_changes": 0,
+            "calls": 14,
+            "questions": 41
+          },
+          "rows": [
+            {
+              "case": "lead",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "author_only",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "late_credit",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "guest_only",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "live_backing",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "live_remix",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "translated",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "alias",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "excerpt",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "short_unknown",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "remaster",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "complete",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "credits",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "mixed",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            }
+          ]
+        },
+        "v6questions": {
+          "summary": {
+            "cases": 14,
+            "labelled": 14,
+            "correct": 14,
+            "accepted": 6,
+            "order_changes": 0,
+            "calls": 14,
+            "questions": 37
+          },
+          "rows": [
+            {
+              "case": "lead",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "author_only",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                2
+              ],
+              "gates": {
+                "track": [
+                  "conflicting_lead"
+                ]
+              }
+            },
+            {
+              "case": "late_credit",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                2
+              ],
+              "gates": {
+                "track": [
+                  "conflicting_lead"
+                ]
+              }
+            },
+            {
+              "case": "guest_only",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                2
+              ],
+              "gates": {
+                "track": [
+                  "conflicting_lead"
+                ]
+              }
+            },
+            {
+              "case": "live_backing",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                3
+              ],
+              "gates": {
+                "track": [
+                  "version"
+                ]
+              }
+            },
+            {
+              "case": "live_remix",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                3
+              ],
+              "gates": {
+                "track": [
+                  "remix"
+                ]
+              }
+            },
+            {
+              "case": "translated",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                3
+              ],
+              "gates": {
+                "track": [
+                  "unresolved_translation"
+                ]
+              }
+            },
+            {
+              "case": "alias",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "excerpt",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                3
+              ],
+              "gates": {
+                "track": [
+                  "shorter_than_reference"
+                ]
+              }
+            },
+            {
+              "case": "short_unknown",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                3
+              ],
+              "gates": {
+                "track": [
+                  "shorter_than_reference"
+                ]
+              }
+            },
+            {
+              "case": "remaster",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "complete",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "credits",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "mixed",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 1,
+              "expected_ids": [
+                "track"
+              ],
+              "selected": "track",
+              "reversed_selected": "track",
+              "questions_per_call": [
+                3
+              ]
+            }
+          ]
+        },
+        "v6regular": {
+          "summary": {
+            "cases": 16,
+            "labelled": 6,
+            "correct": 6,
+            "accepted": 4,
+            "order_changes": 0,
+            "calls": 6,
+            "questions": 62
+          },
+          "rows": [
+            {
+              "case": "capture",
+              "artist": "Jose Luis Reyes",
+              "song": "Cuán Grande",
+              "pool": 48,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "capture",
+              "artist": "Jose Luis Reyes",
+              "song": "Solo Dios",
+              "pool": 49,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "capture",
+              "artist": "Jose Luis Reyes",
+              "song": "Mi Esperanza",
+              "pool": 48,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "capture",
+              "artist": "Jose Luis Reyes",
+              "song": "Alza Tu Voz",
+              "pool": 46,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "capture",
+              "artist": "Juan Carlos Alvarado",
+              "song": "El Shaddai",
+              "pool": 44,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "capture",
+              "artist": "Juan Carlos Alvarado",
+              "song": "Fuego",
+              "pool": 37,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "capture",
+              "artist": "Juan Carlos Alvarado",
+              "song": "Mi Todo Eres Tú",
+              "pool": 54,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "capture",
+              "artist": "Los Hijos Del Rey",
+              "song": "Oh Fuego Ven",
+              "pool": 45,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                2
+              ],
+              "gates": {
+                "_l31mefbaYs": [
+                  "unresolved_performer"
+                ]
+              }
+            },
+            {
+              "case": "capture",
+              "artist": "Los Hijos Del Rey",
+              "song": "Vámonos Hermanos",
+              "pool": 47,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "capture",
+              "artist": "Marcos Witt",
+              "song": "De Gloria En Gloria",
+              "pool": 33,
+              "expected_ids": [
+                "E_ryat31qT8",
+                "4iUEq3VOHos"
+              ],
+              "selected": "E_ryat31qT8",
+              "reversed_selected": "E_ryat31qT8",
+              "questions_per_call": [
+                16
+              ],
+              "gates": {
+                "Rz0RHeqagHM": [
+                  "conflicting_releases",
+                  "unresolved_edition"
+                ],
+                "x82yM76D3Fk": [
+                  "conflicting_releases",
+                  "unresolved_edition"
+                ]
+              }
+            },
+            {
+              "case": "capture",
+              "artist": "Marcos Witt",
+              "song": "Majestuoso Poderoso",
+              "pool": 32,
+              "expected_ids": null,
+              "selected": "JNsrGoMZLq4",
+              "reversed_selected": "JNsrGoMZLq4",
+              "questions_per_call": [
+                16
+              ],
+              "gates": {
+                "2NSjg6Tdmq4": [
+                  "conflicting_releases",
+                  "unresolved_edition"
+                ],
+                "Zaucl11fdts": [
+                  "conflicting_releases",
+                  "unresolved_edition"
+                ]
+              }
+            },
+            {
+              "case": "ambiguous",
+              "artist": "Marcos Witt",
+              "song": "De Gloria En Gloria",
+              "pool": 5,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                19
+              ],
+              "gates": {
+                "E_ryat31qT8": [
+                  "conflicting_releases",
+                  "unresolved_edition"
+                ],
+                "TZNm3f63h8A": [
+                  "conflicting_releases",
+                  "unresolved_edition"
+                ],
+                "qTZKjZdA0JE": [
+                  "conflicting_releases",
+                  "unresolved_edition"
+                ],
+                "ZcfuYKWpM0Q": [
+                  "unrequested_language_edition"
+                ]
+              }
+            },
+            {
+              "case": "explicit",
+              "artist": "Marcos Witt",
+              "song": "De Gloria En Gloria",
+              "pool": 5,
+              "expected_ids": [
+                "E_ryat31qT8"
+              ],
+              "selected": "E_ryat31qT8",
+              "reversed_selected": "E_ryat31qT8",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "instrumental",
+              "artist": "Marcos Witt",
+              "song": "De Gloria En Gloria",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "guest",
+              "artist": "Marcos Witt",
+              "song": "De Gloria En Gloria",
+              "pool": 1,
+              "expected_ids": [],
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": []
+            },
+            {
+              "case": "same_recording",
+              "artist": "Marcos Witt",
+              "song": "De Gloria En Gloria",
+              "pool": 2,
+              "expected_ids": [
+                "E_ryat31qT8",
+                "reissued"
+              ],
+              "selected": "E_ryat31qT8",
+              "reversed_selected": "E_ryat31qT8",
+              "questions_per_call": [
+                6
+              ]
+            }
+          ]
+        },
+        "v6tie": {
+          "summary": {
+            "cases": 1,
+            "labelled": 0,
+            "correct": 0,
+            "accepted": 0,
+            "order_changes": 0,
+            "calls": 2,
+            "questions": 6
+          },
+          "rows": [
+            {
+              "case": "capture",
+              "artist": "Grupo Horizonte",
+              "song": "Caminos de Luz",
+              "pool": 2,
+              "expected_ids": null,
+              "selected": null,
+              "reversed_selected": null,
+              "questions_per_call": [
+                4,
+                2
+              ],
+              "gates": {
+                "second": [
+                  "finalists_unknown"
+                ],
+                "track": [
+                  "finalists_unknown"
+                ]
+              },
+              "comparison": {
+                "votes": [
+                  "unknown",
+                  "unknown"
+                ],
+                "result": "unknown"
+              }
+            }
+          ]
+        },
+        "v6albums": {
+          "summary": {
+            "cases": 40,
+            "labelled": 40,
+            "correct": 40,
+            "accepted": 40,
+            "order_changes": 0,
+            "calls": 40,
+            "questions": 85
+          },
+          "rows": [
+            {
+              "case": "capture",
+              "artist": "Vino Nuevo",
+              "song": "Levanto Mis Manos",
+              "pool": 2,
+              "expected_ids": [
+                "-FEPaX6G3Lg"
+              ],
+              "selected": "-FEPaX6G3Lg",
+              "reversed_selected": "-FEPaX6G3Lg",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Marco Barrientos",
+              "song": "Abba Padre",
+              "pool": 2,
+              "expected_ids": [
+                "zOv40vos8TQ"
+              ],
+              "selected": "zOv40vos8TQ",
+              "reversed_selected": "zOv40vos8TQ",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Marcos Yaroide",
+              "song": "Mi Trabajo Es Creer",
+              "pool": 2,
+              "expected_ids": [
+                "xqfec8AMUm4"
+              ],
+              "selected": "xqfec8AMUm4",
+              "reversed_selected": "xqfec8AMUm4",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Pahola Marino",
+              "song": "Guardame Senor",
+              "pool": 2,
+              "expected_ids": [
+                "2f2kCkCUaYg"
+              ],
+              "selected": "2f2kCkCUaYg",
+              "reversed_selected": "2f2kCkCUaYg",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Marcos Witt",
+              "song": "Poderoso",
+              "pool": 5,
+              "expected_ids": [
+                "xAXveXTSlPc"
+              ],
+              "selected": "xAXveXTSlPc",
+              "reversed_selected": "xAXveXTSlPc",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Jesús Adrián Romero",
+              "song": "Al Que Me Ciñe",
+              "pool": 2,
+              "expected_ids": [
+                "Amc6nkJMFtc"
+              ],
+              "selected": "Amc6nkJMFtc",
+              "reversed_selected": "Amc6nkJMFtc",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Marino",
+              "song": "La Iglesia del Señor",
+              "pool": 2,
+              "expected_ids": [
+                "hf4U3BuJp9I"
+              ],
+              "selected": "hf4U3BuJp9I",
+              "reversed_selected": "hf4U3BuJp9I",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Miguel Cassina",
+              "song": "Jesús Es Rey",
+              "pool": 2,
+              "expected_ids": [
+                "rWCLU-SeB-g"
+              ],
+              "selected": "rWCLU-SeB-g",
+              "reversed_selected": "rWCLU-SeB-g",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Generación 12",
+              "song": "Me Apasionas",
+              "pool": 2,
+              "expected_ids": [
+                "0gDHy4uihzo"
+              ],
+              "selected": "0gDHy4uihzo",
+              "reversed_selected": "0gDHy4uihzo",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Manuel Bonilla",
+              "song": "Blanca Navidad",
+              "pool": 2,
+              "expected_ids": [
+                "9aL53H8wgzI"
+              ],
+              "selected": "9aL53H8wgzI",
+              "reversed_selected": "9aL53H8wgzI",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Los Hijos Del Rey",
+              "song": "Tengo Un Dios Que Todo Lo Puede",
+              "pool": 4,
+              "expected_ids": [
+                "cB5SkesW2WA"
+              ],
+              "selected": "cB5SkesW2WA",
+              "reversed_selected": "cB5SkesW2WA",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Trio Hermanos Devia",
+              "song": "La Regla de Oro",
+              "pool": 2,
+              "expected_ids": [
+                "afMi5-iLXgo"
+              ],
+              "selected": "afMi5-iLXgo",
+              "reversed_selected": "afMi5-iLXgo",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "René González",
+              "song": "No Importa",
+              "pool": 2,
+              "expected_ids": [
+                "D-WJYstnOkI"
+              ],
+              "selected": "D-WJYstnOkI",
+              "reversed_selected": "D-WJYstnOkI",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Dúo Hermanos Devia",
+              "song": "Mensaje de Amor",
+              "pool": 2,
+              "expected_ids": [
+                "AKbOi633miA"
+              ],
+              "selected": "AKbOi633miA",
+              "reversed_selected": "AKbOi633miA",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Alejandro Alonso",
+              "song": "Heme Aquí",
+              "pool": 2,
+              "expected_ids": [
+                "G8fplZ0EQ5g"
+              ],
+              "selected": "G8fplZ0EQ5g",
+              "reversed_selected": "G8fplZ0EQ5g",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Julio Melgar",
+              "song": "Espiritu Santo (En Vivo)",
+              "pool": 2,
+              "expected_ids": [
+                "ZLIpE1C6z_Q"
+              ],
+              "selected": "ZLIpE1C6z_Q",
+              "reversed_selected": "ZLIpE1C6z_Q",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Abel Zavala",
+              "song": "Ven a Mi Casa",
+              "pool": 2,
+              "expected_ids": [
+                "dHr_O4aVso0"
+              ],
+              "selected": "dHr_O4aVso0",
+              "reversed_selected": "dHr_O4aVso0",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Dahaira",
+              "song": "No Hay Otro Lugar (feat. Chriss Disla)",
+              "pool": 2,
+              "expected_ids": [
+                "sH2AeOkesuo"
+              ],
+              "selected": "sH2AeOkesuo",
+              "reversed_selected": "sH2AeOkesuo",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Danny Berrios",
+              "song": "Dios Está Contigo",
+              "pool": 2,
+              "expected_ids": [
+                "6x5YA1P7Jhc"
+              ],
+              "selected": "6x5YA1P7Jhc",
+              "reversed_selected": "6x5YA1P7Jhc",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Juan Carlos Alvarado",
+              "song": "¡Glorificate!",
+              "pool": 3,
+              "expected_ids": [
+                "Zeb75PsAr5M"
+              ],
+              "selected": "Zeb75PsAr5M",
+              "reversed_selected": "Zeb75PsAr5M",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Danilo Montero",
+              "song": "Unidos Por Su Sangre - En Vivo",
+              "pool": 2,
+              "expected_ids": [
+                "CtFceAL3qVU"
+              ],
+              "selected": "CtFceAL3qVU",
+              "reversed_selected": "CtFceAL3qVU",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Ricardo Rodríguez",
+              "song": "Pon Aceite En Mi Lampara/Saturame Señor/Ven, Ven, Ven (En Vivo)",
+              "pool": 2,
+              "expected_ids": [
+                "0ALnFjxPKQk"
+              ],
+              "selected": "0ALnFjxPKQk",
+              "reversed_selected": "0ALnFjxPKQk",
+              "questions_per_call": [
+                3
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Roberto Orellana",
+              "song": "Gloria a Dios en las Alturas",
+              "pool": 2,
+              "expected_ids": [
+                "uvIS_On6U2E"
+              ],
+              "selected": "uvIS_On6U2E",
+              "reversed_selected": "uvIS_On6U2E",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Jose Luis Reyes",
+              "song": "Lluvia",
+              "pool": 2,
+              "expected_ids": [
+                "qP0SKHDHAgI"
+              ],
+              "selected": "qP0SKHDHAgI",
+              "reversed_selected": "qP0SKHDHAgI",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Cesar Dario",
+              "song": "Padre",
+              "pool": 2,
+              "expected_ids": [
+                "uerFGVCbaUo"
+              ],
+              "selected": "uerFGVCbaUo",
+              "reversed_selected": "uerFGVCbaUo",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Ingrid Rosario",
+              "song": "Te Bendeciré",
+              "pool": 2,
+              "expected_ids": [
+                "rdKksxnYqz4"
+              ],
+              "selected": "rdKksxnYqz4",
+              "reversed_selected": "rdKksxnYqz4",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Marcos Vidal",
+              "song": "Cara A Cara",
+              "pool": 2,
+              "expected_ids": [
+                "YFiuHTnwJw4"
+              ],
+              "selected": "YFiuHTnwJw4",
+              "reversed_selected": "YFiuHTnwJw4",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Jorge Lozano",
+              "song": "Arde De Pasion",
+              "pool": 2,
+              "expected_ids": [
+                "kpRF9EeTbDo"
+              ],
+              "selected": "kpRF9EeTbDo",
+              "reversed_selected": "kpRF9EeTbDo",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "New Wine",
+              "song": "I'm Gonna Clap My Hands",
+              "pool": 2,
+              "expected_ids": [
+                "yhZawAN5PX0"
+              ],
+              "selected": "yhZawAN5PX0",
+              "reversed_selected": "yhZawAN5PX0",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Ricardo Quinteros",
+              "song": "Lo que Necesito (Si tu Vas en mi Barca)",
+              "pool": 3,
+              "expected_ids": [
+                "ZxbT5-EpedI"
+              ],
+              "selected": "ZxbT5-EpedI",
+              "reversed_selected": "ZxbT5-EpedI",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Renan Carias",
+              "song": "Vencerán",
+              "pool": 2,
+              "expected_ids": [
+                "zYJOaAVqQNQ"
+              ],
+              "selected": "zYJOaAVqQNQ",
+              "reversed_selected": "zYJOaAVqQNQ",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Stanislao Marino",
+              "song": "Soy Evangélico",
+              "pool": 2,
+              "expected_ids": [
+                "5yAf3WXCEwc"
+              ],
+              "selected": "5yAf3WXCEwc",
+              "reversed_selected": "5yAf3WXCEwc",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Vicente Montano",
+              "song": "The Lord Is My Light",
+              "pool": 2,
+              "expected_ids": [
+                "eN_-f0rPrGA"
+              ],
+              "selected": "eN_-f0rPrGA",
+              "reversed_selected": "eN_-f0rPrGA",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Oscar Ruiz",
+              "song": "Que Difícil",
+              "pool": 2,
+              "expected_ids": [
+                "h0Q5JV1NEuI"
+              ],
+              "selected": "h0Q5JV1NEuI",
+              "reversed_selected": "h0Q5JV1NEuI",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Benjamin Rivera",
+              "song": "Estás Aquí",
+              "pool": 2,
+              "expected_ids": [
+                "Na-emJxAfUQ"
+              ],
+              "selected": "Na-emJxAfUQ",
+              "reversed_selected": "Na-emJxAfUQ",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Abraham Zelada",
+              "song": "Acuérdate",
+              "pool": 2,
+              "expected_ids": [
+                "vffJA7c789s"
+              ],
+              "selected": "vffJA7c789s",
+              "reversed_selected": "vffJA7c789s",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Barak",
+              "song": "Ven Espíritu Santo",
+              "pool": 2,
+              "expected_ids": [
+                "HjlW35kQRyc"
+              ],
+              "selected": "HjlW35kQRyc",
+              "reversed_selected": "HjlW35kQRyc",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Marcos Brunet",
+              "song": "Tus caminos",
+              "pool": 2,
+              "expected_ids": [
+                "QQJ5xfbk6Oc"
+              ],
+              "selected": "QQJ5xfbk6Oc",
+              "reversed_selected": "QQJ5xfbk6Oc",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Melissa",
+              "song": "Mi presente",
+              "pool": 2,
+              "expected_ids": [
+                "H8iSfVUrhL4"
+              ],
+              "selected": "H8iSfVUrhL4",
+              "reversed_selected": "H8iSfVUrhL4",
+              "questions_per_call": [
+                2
+              ]
+            },
+            {
+              "case": "capture",
+              "artist": "Marcela Gándara",
+              "song": "A Ti Sea La Gloria",
+              "pool": 2,
+              "expected_ids": [
+                "hCgP5pmGOgc"
+              ],
+              "selected": "hCgP5pmGOgc",
+              "reversed_selected": "hCgP5pmGOgc",
+              "questions_per_call": [
+                2
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

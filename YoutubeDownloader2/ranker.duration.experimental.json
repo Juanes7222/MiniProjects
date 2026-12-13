@@ -1,0 +1,88 @@
+{
+  "features": [
+    "title",
+    "credit",
+    "catalog",
+    "duration",
+    "trust",
+    "retrieval",
+    "edition_risk",
+    "duration_proximity"
+  ],
+  "weights": [
+    -0.0174722904695941,
+    -0.0174722904695941,
+    -0.0174722904695941,
+    6.027973260554194,
+    0.0,
+    0.0,
+    0.0,
+    0.9689606835145488
+  ],
+  "bias": -4.440884060999713,
+  "scale": 1.4290558846815864,
+  "offset": 0.10566391630630372,
+  "test": {
+    "n": 2174,
+    "brier": 0.15352138249264444,
+    "observed": [
+      0.0,
+      0.6580882352941176,
+      0.6428571428571429
+    ],
+    "predicted": [
+      0.010539554223443411,
+      0.6425718212885754,
+      0.7302593866235261
+    ]
+  },
+  "scope": "Experimental release metadata only. Reference duration supplied. No voice labels. Training, calibration and comparison with simulated +/-3 s offsets.",
+  "comparison": {
+    "requests": {
+      "test": 965,
+      "train": 769,
+      "calibrate": 92
+    },
+    "artists": {
+      "test": 10,
+      "train": 20,
+      "calibrate": 10
+    },
+    "evaluated_test_requests": 951,
+    "heuristic_top1": 0.7392218717139852,
+    "logistic": {
+      "brier": 0.15352138249264444,
+      "top1": 0.7602523659305994
+    },
+    "lightgbm": {
+      "brier": 0.1373612506748279,
+      "top1": 0.7875920084121977
+    },
+    "xgboost": {
+      "brier": 0.1374284029006958,
+      "top1": 0.7875920084121977
+    }
+  },
+  "duration_trials": {
+    "exact": {
+      "n": 951,
+      "heuristic": 676,
+      "logistic": 902
+    },
+    "jitter_3": {
+      "n": 951,
+      "heuristic": 703,
+      "logistic": 723
+    },
+    "jitter_10": {
+      "n": 951,
+      "heuristic": 627,
+      "logistic": 604
+    },
+    "missing": {
+      "n": 951,
+      "heuristic": 447,
+      "logistic": 447
+    }
+  }
+}

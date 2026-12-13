@@ -61,7 +61,7 @@ def report_unverified(console: "Console", results: list[DownloadResult], output_
     from rich.panel import Panel
 
     unverified = [
-        r for r in results if r.status in ("downloaded", "verified") and not r.fingerprint_verified
+        r for r in results if r.decision_needs_review or (r.status in ("downloaded", "verified") and not r.fingerprint_verified)
     ]
     if not unverified:
         return
@@ -85,6 +85,8 @@ def report_unverified(console: "Console", results: list[DownloadResult], output_
             "file_path": str(r.file_path) if r.file_path else None,
             "fingerprint": r.fingerprint_label or "not attempted",
             "composite_score": r.composite_score,
+            "reason": r.reason,
+            "suspect": r.decision_needs_review,
         }
     data = list(merged.values())
     with out_file.open("w", encoding="utf-8") as fh:
@@ -92,8 +94,7 @@ def report_unverified(console: "Console", results: list[DownloadResult], output_
 
     console.print(
         Panel(
-            f"[yellow]{len(data)} downloaded songs were NOT confirmed by "
-            f"AcoustID fingerprint.[/yellow]\n"
+            f"[yellow]{len(data)} songs need review or fingerprint verification.[/yellow]\n"
             f"Full list saved to: [cyan]{out_file.resolve()}[/cyan]\n\n"
             + "\n".join(
                 f"  - [bold]{r.artist} -- {r.song}[/bold] ({r.fingerprint_label or 'not attempted'})"
@@ -132,6 +133,7 @@ def main() -> None:
 
     args = parse_args()
     config = Config()
+    config.DEEP_SEARCH = getattr(args, "deep_search", False)
     try:
         if getattr(args, "selection_rules", None):
             from ..matching import load_rules
@@ -140,10 +142,26 @@ def main() -> None:
         if getattr(args, "selection_ranker", None):
             from ..learned import load_ranker
             config.SELECTION_RANKER = load_ranker(args.selection_ranker)
+        if getattr(args, "artist_index", None):
+            from ..discography import load_index
+            config.ARTIST_INDEX = load_index(args.artist_index)
+        if getattr(args, "acceptance_calibration", None):
+            from ..learned import load_acceptance
+            config.ACCEPTANCE_CALIBRATION = load_acceptance(args.acceptance_calibration)
         if getattr(args, "language_model", None):
             if not args.language_model.is_dir():
                 raise ValueError("Expected a local faster-whisper directory")
             config.LANGUAGE_MODEL=str(args.language_model)
+        if getattr(args, "audio_models", None):
+            folder = args.audio_models.resolve()
+            for name in ("hdemucs_high_trained.pt", "whisper-small/model.bin", "whisper-small/tokenizer.json"):
+                if not (folder / name).is_file():
+                    raise ValueError(f"Missing audio model file: {name}")
+            if args.audio_python and not args.audio_python.is_file():
+                raise ValueError("Missing audio interpreter")
+            config.AUDIO_MODELS = str(folder)
+            config.AUDIO_PYTHON = str(args.audio_python.resolve()) if args.audio_python else ""
+            config.AUDIO_LANGUAGE = (args.audio_language or "").lower()
     except (OSError,TypeError,ValueError,KeyError) as exc:
         raise SystemExit(f"Selection options: {exc}") from exc
     if getattr(args, "decision_questions", None):
@@ -275,6 +293,9 @@ def main() -> None:
         )
     )
 
+    from ..utils import normalize_title
+
+    config.ARTIST_REPERTOIRE = {normalize_title(a): titles for a, titles in songs.items()}
     if args.dry_run:
         dry_run_table(console, pairs, args, config)
         if log_fh:
@@ -581,6 +602,7 @@ def main() -> None:
             fmt=args.format,
             quality=args.quality,
             only_suspects=args.review_only_suspects,
+            active=getattr(args, "active_review", False),
             clip_seconds=args.review_clip_seconds,
         )
 
