@@ -46,8 +46,12 @@ comparison = ["scikit-learn>=1.4", "lightgbm>=4", "xgboost>=2"]
 cli = [
     "rich>=13.7",
 ]
+tui = ["textual>=8.2,<9", "psutil>=6", "nvidia-ml-py>=12"]
 dev = [
     "rich>=13.7",
+    "textual>=8.2,<9",
+    "psutil>=6",
+    "nvidia-ml-py>=12",
     "pytest>=8.0",
     "pytest-cov",
     "ruff",

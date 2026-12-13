@@ -20,6 +20,42 @@ from ..search import search_all_sources, select_best_result
 from ..utils import format_duration
 
 
+def preview_search(artist: str, song: str, args: Any, config: Config):
+    opts: dict[str, Any] = {
+        "max_results": args.max_results,
+        "cookies_browser": getattr(args, "cookies_browser", None),
+        "cookies_file": getattr(args, "cookies", None),
+        "proxy": args.proxy,
+    }
+    threshold = getattr(args, "score_threshold", config.SCORE_THRESHOLD_REJECT)
+
+    notes: list[str] = []
+    found: Optional[dict] = None
+    raw = search_all_sources(
+        artist,
+        song,
+        args.sources,
+        {**opts, "config": config, "catalog_notes": notes},
+        config=config,
+        cache=not getattr(args, "no_cache", False),
+    )
+    found, ranked = select_best_result(
+        raw,
+        artist,
+        song,
+        None,
+        config,
+        None,
+        None,
+        args.min_duration,
+        args.max_duration,
+        threshold,
+    )
+    if not found and ranked and ranked[0][1] >= threshold and unresolved(ranked[0][0]):
+        found = ranked[0][0]
+    return found, ranked, notes
+
+
 def dry_run_table(
     console: Console,
     pairs: list[tuple[str, str]],
@@ -49,41 +85,8 @@ def dry_run_table(
     tbl.add_column("Top 3 signals", min_width=35, style="dim")
     tbl.add_column("Fingerprint", width=14)
 
-    opts: dict[str, Any] = {
-        "max_results": args.max_results,
-        "cookies_browser": getattr(args, "cookies_browser", None),
-        "cookies_file": getattr(args, "cookies", None),
-        "proxy": args.proxy,
-    }
-    threshold = getattr(args, "score_threshold", config.SCORE_THRESHOLD_REJECT)
-
     for artist, song in pairs:
-        notes: list[str] = []
-        found: Optional[dict] = None
-        src_used: Optional[str] = None
-
-        raw = search_all_sources(
-            artist,
-            song,
-            args.sources,
-            {**opts, "config": config, "catalog_notes": notes},
-            config=config,
-            cache=not getattr(args, "no_cache", False),
-        )
-        found, ranked = select_best_result(
-            raw,
-            artist,
-            song,
-            None,
-            config,
-            None,
-            None,
-            args.min_duration,
-            args.max_duration,
-            threshold,
-        )
-        if not found and ranked and ranked[0][1] >= threshold and unresolved(ranked[0][0]):
-            found = ranked[0][0]
+        found, _, notes = preview_search(artist, song, args, config)
         if found and unresolved(found):
             tbl.add_row(
                 artist,

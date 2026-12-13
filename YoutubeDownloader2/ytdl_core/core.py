@@ -629,6 +629,8 @@ class MusicDownloader:
                 slots[job.key] = job.result
             self.events.on_result(job.result)
 
+        admit = getattr(self.events, "admit_song", None)
+
         def _on_stage_error(job: "_SongJob", error: BaseException) -> None:
             if isinstance(job, _SongJob):
                 job.result.status = "failed"
@@ -645,7 +647,9 @@ class MusicDownloader:
                     if stop.is_set():
                         break
                     try:
-                        self._process_song(
+                        if admit and not admit(job.artist, job.song):
+                            break
+                        job.result = self._process_song(
                             job.artist,
                             job.song,
                             job.output_dir,
@@ -673,6 +677,8 @@ class MusicDownloader:
 
                 def _make_stage(name: str):
                     def _run(job: _SongJob):
+                        if name == "search" and admit and not admit(job.artist, job.song):
+                            return None
                         if self._run_stage(job, name):
                             return job
                         # Settled here -- downloaded, or failed, or skipped. Every
@@ -708,7 +714,7 @@ class MusicDownloader:
 
         elapsed = time.monotonic() - start
         # Deterministic order, regardless of which stage happened to finish first.
-        ordered = [slots.get(job.key, job.result) for job in jobs]
+        ordered = [slots[job.key] for job in jobs if job.key in slots]
         for name in ("search", "catalog", "retrieval", "ranking", "inference", "verify", "fingerprint", "download", "post"):
             delays = sorted(r.stage_ms[name] for r in ordered if name in r.stage_ms)
             if delays:
@@ -1587,6 +1593,9 @@ class MusicDownloader:
                 result.selection_method = "user-confirmed"
                 self.events.on_candidates_scored(artist, song, ranked)
             elif self.decision_classifier is not None:
+                inference_start = getattr(self.events, "on_inference_start", None)
+                if inference_start:
+                    inference_start(artist, song, self.decision_provider)
                 decision_best = None
                 decision_ranked = None
                 decision_error = None

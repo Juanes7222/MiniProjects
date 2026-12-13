@@ -53,7 +53,8 @@ def _format_bytes(n: float) -> str:
 def _duration_of(path: Path) -> int:
     try:
         info = mutagen_file(str(path))
-        if info and info.info and info.info.length:
+        # Mutagen files without tags can be falsey even with valid audio.
+        if info is not None and info.info and info.info.length:
             return int(info.info.length)
     except Exception:
         pass
@@ -72,6 +73,8 @@ def _build_candidates(
     fmt: str,
     songs: dict[str, list[str]],
     only_suspects: bool,
+    *,
+    migrate: bool = True,
 ) -> list[dict]:
     """Include unresolved searches and conflicts, even after a fingerprint hit."""
     scope = {f"{a}::{s}" for a, lst in songs.items() for s in (lst or [])}
@@ -84,7 +87,9 @@ def _build_candidates(
         ):
             continue
         fp = entry.get("file_path")
-        path = migrate_legacy_audio_path(Path(fp)) if fp else None
+        path = Path(fp) if fp else None
+        if path and migrate:
+            path = migrate_legacy_audio_path(path)
         if not path or not path.is_file():
             if not entry.get("decision_needs_review"):
                 continue

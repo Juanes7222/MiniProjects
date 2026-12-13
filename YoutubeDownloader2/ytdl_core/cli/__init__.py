@@ -132,6 +132,16 @@ def main() -> None:
             reconfigure(encoding="utf-8", errors="replace")
 
     args = parse_args()
+    tui = getattr(args, "tui", False)
+    quiet = getattr(args, "quiet", False)
+    if tui:
+        if not sys.stdin.isatty() or not sys.stdout.isatty():
+            raise SystemExit("--tui requiere una terminal interactiva.")
+        try:
+            from .tui import Dashboard
+            from .tui_events import TerminalEvents
+        except ModuleNotFoundError as exc:
+            raise SystemExit(f"Falta {exc.name}. Instala el panel con pip install -e .[tui]") from exc
     config = Config()
     config.DEEP_SEARCH = getattr(args, "deep_search", False)
     try:
@@ -173,7 +183,7 @@ def main() -> None:
         log_fh = args.log_file.open("w", encoding="utf-8")
         console = Console(record=True, file=log_fh)
     else:
-        console = Console()
+        console = Console(quiet=True) if quiet else Console()
 
     check_ffmpeg(console)
 
@@ -296,18 +306,33 @@ def main() -> None:
     from ..utils import normalize_title
 
     config.ARTIST_REPERTOIRE = {normalize_title(a): titles for a, titles in songs.items()}
+    if tui and (args.dry_run or args.review):
+        try:
+            Dashboard(args, config, songs, TerminalEvents(), None, log_fh).run()
+        finally:
+            if log_fh:
+                log_fh.close()
+        return
     if args.dry_run:
         dry_run_table(console, pairs, args, config)
         if log_fh:
             log_fh.close()
         return
 
-    events = RichEvents(
-        console,
-        args.score_threshold,
-        config,
-        decision_threshold=args.decision_threshold,
-    )
+    from ..events import DownloaderEvents
+
+    events: DownloaderEvents
+    if tui:
+        events = TerminalEvents()
+    elif quiet and not log_fh:
+        events = DownloaderEvents()
+    else:
+        events = RichEvents(
+            console,
+            args.score_threshold,
+            config,
+            decision_threshold=args.decision_threshold,
+        )
 
     kev_manager = None
     if args.kev:
@@ -373,6 +398,7 @@ def main() -> None:
         atexit.register(decider_manager.stop)
 
     if args.interactive:
+        assert isinstance(events, RichEvents)
         stop_event = threading.Event()
         events.confirm_fn = make_interactive_confirm(
             console,
@@ -382,6 +408,7 @@ def main() -> None:
         )
 
     if args.select:
+        assert isinstance(events, RichEvents)
         stop_event = threading.Event()
         search_opts = {
             "max_results": args.max_results,
@@ -502,6 +529,15 @@ def main() -> None:
             _save_state(_state, args.output, config.STATE_FILE)
         console.print(f"[dim]Backfilled channel data for {_enriched} entries.[/dim]")
         dl._load_channel_trust(_state)
+
+    if tui:
+        try:
+            assert isinstance(events, TerminalEvents)
+            Dashboard(args, config, songs, events, dl, log_fh).run()
+        finally:
+            if log_fh:
+                log_fh.close()
+        return
 
     if getattr(args, "verify", False) or getattr(args, "repair", False):
         if getattr(args, "repair", False):

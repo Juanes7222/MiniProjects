@@ -11,3 +11,4 @@ __pycache__/
 .venv/
 *.pyc
 artist-index.local.json
+.ytdl-history.sqlite3*

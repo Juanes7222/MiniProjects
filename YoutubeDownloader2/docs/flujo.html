@@ -1,0 +1,159 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>YT Downloader · Diseño de interacción</title>
+<style>
+*{box-sizing:border-box}body{--ink:#192b2b;--sub:#5b696a;--line:#dce3e1;--green:#076850;--mint:#e2f3ec;--amber:#90530c;--blue:#3556ac;background:#f4f6f5;color:var(--ink);margin:0;font:14px "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;padding:0;font-weight:550;transition:background .14s}button:hover{background:#eef3f1}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #4777d9;outline-offset:2px}button:disabled{opacity:.5;cursor:default}svg{width:18px;height:18px;flex-shrink:0;vertical-align:middle;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.flex,.btn,nav,header,.brand,.row,.tag,.tools,.tabs,.event,.cover,.card{display:flex;align-items:center;gap:10px}.spread{justify-content:space-between}.sub,small{color:var(--sub)}small{font-size:12px;display:block;line-height:1.55;margin-top:3px}header{height:66px;background:white;border-bottom:1px solid var(--line);padding:0 4%;gap:54px}.brand{font-size:17px;letter-spacing:-.6px;font-weight:700}.brand svg{width:33px;height:33px;color:#fff;background:var(--green);padding:5px;border-radius:10px;stroke-width:2.2}nav{align-self:stretch;gap:20px}nav button{height:100%;padding:2px 6px 0;display:flex;align-items:center;gap:8px;color:var(--sub);border-bottom:3px solid transparent}nav button[aria-pressed=true]{border-color:var(--green);color:var(--green)}.count{font-size:12px;background:#fff0d6;color:var(--amber);border-radius:7px;min-width:20px;padding:2px 5px}.demo{margin-left:auto;font-size:12px;color:#586664;gap:16px}.demo .btn{padding:7px 11px}.btn{border:1px solid #ced8d4;background:white;padding:10px 14px;justify-content:center;border-radius:9px;gap:7px;font-size:13px}.btn:hover{background:#ecf4f0}.primary,.primary:hover{color:white;background:var(--green);border-color:transparent}.primary:hover{background:#074e3e}
+main{width:92%;max-width:1490px;margin:auto;padding:27px 0 36px}h1,h2,h3,p{margin:0}h1{font-size:27px;letter-spacing:-.85px;font-weight:650}h2{font-size:21px;letter-spacing:-.5px}h3{font-size:16px}p{line-height:1.5}#summary{margin:19px 0;display:flex;align-items:center;gap:26px;background:#183a34;padding:20px 26px;border-radius:15px;color:white}#summary>div{flex:1.65;min-width:180px}#summary small{color:#c1d6ce;font-size:13px}#summary strong{font-size:22px;letter-spacing:-.7px}#summary span{font-size:13px;color:#c1d6ce}#summary button{padding:6px 0 6px 24px;border-left:1px solid #42605b;flex:1;text-align:left}#summary button:hover,#summary button[aria-pressed=true]{background:#265047}#summary i{display:inline-block;width:8px;height:8px;border-radius:3px;margin-right:8px}.meter{height:6px;border-radius:20px;background:#46615e;overflow:hidden;margin-top:11px}.meter b{height:100%;display:block;background:#87e4b7;border-radius:20px}.layout{display:grid;grid-template-columns:minmax(0,1.64fr) minmax(398px,1fr);gap:18px;align-items:start}.box{background:white;border:1px solid var(--line);border-radius:15px;overflow:hidden;box-shadow:0 2px 3px #223b3304}.tools{padding:17px 20px;justify-content:space-between;flex-wrap:wrap}#clear{margin-left:6px;color:var(--green);font-size:12px}label.search{padding:8px 10px;border:1px solid var(--line);border-radius:8px;display:flex;align-items:center;gap:8px;color:var(--sub);max-width:100%}.search input{border:none;width:185px;font-size:13px;color:var(--ink);min-width:0}.search input:focus{outline:none}.search:focus-within{outline:2px solid var(--green)}.row{display:grid;grid-template-columns:minmax(158px,1.25fr) minmax(112px,.85fr) minmax(100px,.84fr) 18px;gap:10px;padding:13px 19px;width:100%;text-align:left;font-weight:400;border-top:1px solid #e7ebe9}.row[aria-pressed=true]{background:#edf8f2;box-shadow:inset 3px 0 var(--green)}.row.head{font-size:11px;background:#f7f9f8;color:var(--sub);padding-block:11px;text-transform:uppercase;letter-spacing:1px;font-weight:650}.row strong{font-weight:620}.row span{min-width:0}.row>svg{color:#93a29e;width:15px}.row[aria-pressed=true]>svg{color:var(--green)}.tag{font-size:12px;font-weight:600;gap:6px;line-height:1.4;display:inline-flex;border-radius:6px;padding:4px 8px;background:#f0f2f3;color:var(--sub);white-space:nowrap}.tag svg{height:14px;width:14px}.ok{color:var(--green);background:var(--mint)}.warn{color:var(--amber);background:#fff1d9}.bad{color:#a13739;background:#ffe9e8}.busy{color:var(--blue);background:#eaf0ff}.evid{font-size:12.5px;color:#516460;line-height:1.45}.row .meter{max-width:105px;height:4px;background:#dae3f4;margin:5px 1px 0}.row .meter b{background:#6286d7}
+aside{position:sticky;top:14px}.top{padding:20px 21px 17px}.top h2{margin-top:12px}.top .sub{margin-top:3px}.tabs{gap:19px;border-bottom:1px solid var(--line);padding:0 21px}.tabs button{font-size:13px;padding:0 0 11px;color:var(--sub);border-bottom:2px solid transparent}.tabs button[aria-pressed=true]{color:var(--green);border-color:var(--green)}.inner{padding:18px 21px 21px}.hint{border-radius:10px;padding:13px 14px;line-height:1.48;font-size:13px;margin-bottom:14px}.hint b{display:block;margin-bottom:3px}.hint:not(.warn,.bad){background:#eef4f2;color:#375c52}.card{padding:13px 12px;border:1px solid var(--line);border-radius:10px;gap:12px;margin:10px 0;align-items:center}.card.selected{border:1.5px solid var(--green);background:#f4fbf7;padding:12.5px 11.5px}.cover{height:48px;width:48px;flex-shrink:0;justify-content:center;position:relative;overflow:hidden;border-radius:6px;background:repeating-radial-gradient(circle at 32% 100%,transparent 0 4px,#fff6 5px 5.5px,transparent 6px 7px),linear-gradient(140deg,#15534b,#67b99a)}.cover.alt{background:repeating-radial-gradient(circle at 75% 0%,transparent 0 4px,#fff6 5px 5.5px,transparent 6px 7px),linear-gradient(145deg,#b78b6c,#67433c)}.cover span{color:white;font-weight:bold;font-size:18px;text-shadow:0 1px 4px #0008}.choice{flex:1;min-width:0}.choice small{margin:2px 0}.choice a{color:var(--green);font-size:12px}.choice .reject{color:#a13739}.actions{margin-top:16px;display:flex;gap:9px;flex-wrap:wrap}.actions .btn{flex:auto}.event{padding:13px 0;align-items:flex-start;gap:15px;border-bottom:1px solid #e5eae8;font-size:13px;line-height:1.45}.event:last-child{border:0}.event time{font:12px Consolas,monospace;color:var(--sub);padding-top:3px}.event b{display:block}.event p{margin-top:4px;color:#455957}.event>div{flex:1}.event button{color:var(--green);padding:4px}.hint a,a{color:var(--green)}.empty{padding:32px 20px;text-align:center;color:var(--sub)}.foot{color:var(--sub);padding:15px 19px;border-top:1px solid var(--line);font-size:12px}.log{padding:18px 24px}.details{display:grid;grid-template-columns:1fr 1.55fr;border-bottom:1px solid var(--line);padding:12px 0;font-size:13px;line-height:1.55;gap:10px}.details b{font-weight:600}.details span{color:var(--sub)}#notice{display:flex;align-items:center;gap:15px;position:fixed;left:50%;transform:translateX(-50%);bottom:20px;max-width:94%;width:max-content;background:#152b27;color:white;font-size:13px;border-radius:10px;box-shadow:0 6px 26px #0002;padding:15px 19px;z-index:5}#notice:empty,[hidden]{display:none!important}#notice button{color:#9de5ca;text-decoration:underline}#notice button:hover{background:transparent}#back{display:none}.muted{color:#70817b;font-weight:400}
+@media(max-width:1120px){.layout{grid-template-columns:minmax(0,1.3fr) minmax(355px,1fr)}main{width:96%}header{padding:0 2%;gap:22px}.row{padding-inline:12px;grid-template-columns:1.3fr 1fr 1fr 14px;font-size:13px}#summary{gap:15px;padding:16px}#summary button{padding-left:15px}.demo{gap:8px}.inner{padding:15px}.top{padding:15px}.tabs{gap:13px;padding:0 15px}}
+@media(max-width:920px){.layout{grid-template-columns:1fr}header{height:auto;flex-wrap:wrap;padding-top:12px;gap:12px}.demo{order:1}nav{order:2;width:100%}nav button{padding-bottom:10px}main{padding-top:15px}#summary{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}#summary>div{grid-column:1/-1}#summary button{padding:5px;border:none;border-radius:6px}#summary small{font-size:11px}#summary strong{font-size:19px}.layout:not(.open) aside,.layout.open section{display:none}#back{display:inline-flex}aside{position:static}.tools{padding:13px}h1{font-size:22px}}
+@media(max-width:540px){header{padding-inline:12px}.brand{font-size:15px;gap:6px}.demo .btn{font-size:0;gap:0}.demo{font-size:11px}nav{gap:14px;justify-content:space-between}nav button{padding-inline:0;gap:5px;font-size:13px}nav svg{width:16px}main{width:95%}.row{grid-template-columns:1fr auto 15px;gap:4px 8px}.row.head{display:none}.row .evid{grid-column:1/3;grid-row:2}.row small{font-size:12px}.row>svg{grid-row:1;grid-column:3}.tools label{width:100%}.tools input{flex:1}.tools{gap:8px}#summary{padding:13px;gap:2px}#summary button{margin-top:9px;padding:4px}#summary button small{font-size:10px}#summary i{margin-right:4px}.demo .btn{padding:6px}.title{display:block}.title .flex{margin-top:12px;justify-content:space-between}.inner{padding:14px}.tabs button{font-size:12px}.card{gap:10px}.event{gap:8px}.log{padding:15px}.event time{font-size:11px}.actions .btn{min-height:42px}.tag{padding:4px 6px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head>
+<body>
+<header><div class="brand"><svg viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-16v20m5-14v8m4-6v4"/></svg>YT Downloader</div><nav aria-label="Secciones" id="nav"></nav><div class="flex demo">Maqueta interactiva<button class="btn" id="reset" aria-label="Reiniciar ejemplo"></button></div></header>
+<main><div class="flex spread title"><div><h1 id="title">Alabanzas</h1><small id="subtitle"></small></div><div class="flex"><span id="status"></span><button class="btn" id="step"></button></div></div>
+<div id="summary" aria-label="Avance y filtros"></div>
+<div class="layout" id="layout">
+<section class="box"><div class="tools"><div class="flex"><h3 id="caption"></h3><button id="clear">Quitar filtros</button></div><label class="search"><span id="mag"></span><input type="search" aria-label="Buscar canción o artista" placeholder="Buscar canción o artista" id="query"></label></div><div id="list"></div><div class="foot">Datos de ejemplo · Selecciona una canción para ver su recorrido.</div></section>
+<aside class="box" id="detail" aria-label="Detalle de la canción"></aside>
+</div><div id="log" class="box log" hidden></div>
+<p style="margin:16px 4px;font-size:12px;color:var(--sub)">Demostración local. Las acciones se simulan en esta pestaña. No se modifica tu biblioteca. Los enlaces a las fuentes abren YouTube.</p></main>
+<div id="notice" role="status" aria-live="polite"></div>
+<script>
+const $=id=>document.getElementById(id)
+const paths={queue:'M4 5h16M4 12h10M4 19h9M18 10v10m-4-4 4 4 4-4',check:'m5 12 4 4L19 6',review:'M12 3 2 20h20L12 3ZM12 9v4m0 3v.2',time:'M3 11a9 9 0 1 1 3 8M3 4v7h6m3-4v5l4 2',search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',tick:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Zm-13 0 3 3 5-6',wait:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2',error:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM9 9l6 6m0-6-6 6',right:'m9 5 7 7-7 7',left:'m15 5-7 7 7 7',step:'M5 4v16l12-8L5 4Zm15 0v16',close:'M6 6l12 12m0-12L6 18',pulse:'M2 12h5l3-8 4 16 3-8h5',verified:'M12 2 4 5v6q0 7 8 11 8-4 8-11V5Zm-4 9 3 3 5-5'}
+const ico=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>'
+const tags={rev:['warn','review','Por revisar'],ok:['ok','tick','Guardada'],err:['bad','error','Error de red'],find:['busy','search','Buscando'],get:['busy','queue','Descargando'],check:['busy','pulse','Verificando'],wait:['','wait','En cola']}
+const tag=k=>'<span class="tag '+tags[k][0]+'">'+ico(tags[k][1])+tags[k][2]+'</span>'
+const init=[
+ ['De Gloria en Gloria','Marcos Witt','rev','Edición distinta'],
+ ['Alza Tu Voz','José Luis Reyes','rev','Título distinto'],
+ ['Majestuoso Poderoso','Marcos Witt','get','Versión elegida'],
+ ['Tu Fidelidad','Marcos Witt','check','Analizando voz'],
+ ['Mi Esperanza','José Luis Reyes','err','Sin comprobar'],
+ ['Renuévame','Marcos Witt','ok','Huella coincidente'],
+ ['Alza Tus Ojos','José Luis Reyes','ok','Aceptada por ti'],
+ ['Dios Está Aquí','Marcos Witt','ok','Sin verificar'],
+ ['Levanto Mis Manos','Samuel Hernández','ok','Huella coincidente'],
+ ['Vámonos Hermanos','Los Hijos del Rey','wait','Sin comprobar']]
+let data,selected,filter,section,tab,historyList,minute,undo,visible
+const activity=(id,what,text)=>historyList.unshift({id,what,text,time:'10:'+String(minute++).padStart(2,'0')})
+function reset(){
+ data=init.map(([name,artist,state,note],id)=>({id,name,artist,state,note,pct:62}))
+ selected=0;filter='';section=0;tab=0;historyList=[];minute=12;undo=null
+ activity(-1,'Se inició el lote','10 solicitudes · MP3 · Decider local')
+ for(const r of data.slice(5,9))activity(r.id,'Archivo guardado',r.note)
+ activity(0,'Búsqueda terminada','33 resultados del ejemplo histórico. Se muestran dos ediciones para comparar.')
+ activity(0,'Edición descartada','El ID 0O2XfbxNIPc figura en la lista de rechazos de esta canción.')
+ activity(0,'Pendiente de versión','Falta elegir una edición. No hay ningún archivo nuevo.')
+ activity(1,'Sin coincidencia exacta','«Alza Tus Ojos» tiene un título diferente.')
+ activity(4,'Fallo de red','Se agotó el tiempo de espera durante la búsqueda.')
+ activity(3,'Verificación iniciada','Analizando una muestra de audio.')
+ activity(2,'Transferencia iniciada','La versión elegida está en descarga.')
+ $('query').value='';$('notice').innerHTML='';$('layout').classList.remove('open');render()
+}
+const btn=(action,label,kind='')=>'<button type="button" class="btn '+kind+'" data-action="'+action+'">'+label+'</button>'
+const active=s=>['find','get','check'].includes(s)
+const matches=(r,f)=>!f||r.state===f||(f==='work'&&active(r.state))
+const clean=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+function render(){
+ const n=f=>data.filter(r=>matches(r,f)).length
+ const finished=n('ok')+n('err')+n('rev')
+ $('nav').innerHTML=['Proceso','Revisión','Actividad'].map((t,i)=>'<button data-nav="'+i+'" aria-pressed="'+(section===i)+'">'+ico(['queue','verified','time'][i])+t+(i===1?'<span class="count">'+n('rev')+'</span>':'')+'</button>').join('')
+ $('title').textContent=['Alabanzas','Revisión de versiones','Actividad del lote'][section]
+ $('subtitle').textContent='song.json   ·   10 canciones   ·   MP3   ·   Decider local'
+ $('status').innerHTML=finished===10?'<span class="tag ok">Pasada terminada</span>':'<span class="tag busy">'+ico('pulse')+'En curso</span>'
+ $('step').disabled=finished===10
+ $('step').innerHTML=ico('step')+'Simular avance'
+ $('summary').innerHTML='<div><div class="flex spread"><strong>'+finished+' de 10</strong><span>Procesadas</span></div><div class="meter"><b style="width:'+finished*10+'%"></b></div><small>'+n('wait')+' en cola · '+(10-finished)+' por terminar</small></div>'+[['ok','Guardadas','#81e3b2'],['work','En curso','#92b6ff'],['rev','Por revisar','#f8c477'],['err','Con error','#ff9a91']].map(([k,t,c])=>'<button data-filter="'+k+'" aria-pressed="'+(section===1?k==='rev':section===0&&filter===k)+'"><strong>'+n(k)+'</strong><small><i style="background:'+c+'"></i>'+t+'</small></button>').join('')
+ $('layout').hidden=section===2;$('log').hidden=section!==2
+ if(section===2){$('log').innerHTML='<div class="flex spread"><h3>Últimos eventos</h3>'+(undo?btn('undo','Deshacer último cambio'):'')+'</div>'+timeline(historyList,true);return}
+ const q=clean($('query').value.trim())
+ visible=data.filter(r=>matches(r,section===1?'rev':filter)&&clean(r.name+' '+r.artist).includes(q))
+ if(!visible.some(r=>r.id===selected)){selected=visible.length?visible[0].id:-1;tab=0;$('layout').classList.remove('open')}
+ $('caption').textContent=(section===1?'Por decidir':'Canciones')+' · '+visible.length
+ $('clear').hidden=!filter&&!q
+ $('list').innerHTML='<div class="row head"><span>Canción / Artista</span><span>Proceso</span><span>Verificación</span></div>'+ (visible.length?visible.map(r=>'<button class="row" data-song="'+r.id+'" aria-pressed="'+(r.id===selected)+'"><span><strong>'+r.name+'</strong><small>'+r.artist+'</small></span><span>'+tag(r.state)+(r.state==='get'?'<div class="meter"><b style="width:'+r.pct+'%"></b></div><small>'+r.pct+' %</small>':'')+'</span><span class="evid">'+r.note+'</span>'+ico('right')+'</button>').join(''):'<div class="empty">'+(q?'Sin resultados para esta búsqueda.':section===1?'No quedan decisiones en esta pasada.':'No hay canciones con ese estado.')+'<br><br>'+btn('all','Ver todas')+'</div>')
+ detail()
+}
+function timeline(items,links=false){
+ return items.map(e=>'<div class="event"><time>'+e.time+'</time><div><b>'+(links&&e.id>=0?data[e.id].name+' · ':'')+e.what+'</b><p>'+e.text+'</p></div>'+(links&&e.id>=0?'<button data-open="'+e.id+'" aria-label="Abrir '+data[e.id].name+'">'+ico('right')+'</button>':'')+'</div>').join('')||'<p class="sub">Aún no hay eventos para esta canción.</p>'
+}
+const hint=(title,t,col='')=>'<div class="hint '+col+'"><b>'+title+'</b>'+t+'</div>'
+const facts=items=>items.map(([k,v])=>'<div class="details"><span>'+k+'</span><b>'+v+'</b></div>').join('')
+function actionPanel(r){
+ if(r.state==='rev'&&r.id===0)return hint('Dos versiones de duración casi idéntica','La segunda tiene el título principal en portugués. El idioma cantado sigue sin comprobar.','warn')+
+ [['A','Tú y Yo (En Vivo)','De Gloria en Gloria','1991 · 3:54','E_ryat31qT8'],['B','Você e Eu','De Glória em Glória','3:55 · Rechazada anteriormente','0O2XfbxNIPc']].map(([l,album,title,meta,id],i)=>'<div class="card '+(i?'':'selected')+'"><div class="cover '+(i?'alt':'')+'"><span>'+l+'</span></div><div class="choice"><b>'+album+'</b><small>'+title+'</small><small class="'+(i?'reject':'')+'">'+meta+'</small><a href="https://www.youtube.com/watch?v='+id+'" target="_blank" rel="noopener noreferrer">Abrir fuente '+l+' ↗</a></div></div>').join('')+'<small>Solo para este intento. A volverá a la cola para verificar el audio. B seguirá descartada.</small><div class="actions">'+btn('pick',ico('check')+'Elegir A y verificar','primary')+btn('later','Aplazar')+'</div>'
+ if(r.state==='rev')return hint('El título no coincide','La búsqueda encontró «Alza Tus Ojos». El artista coincide, pero el título solicitado es «Alza Tu Voz».','warn')+facts([['Solicitud','Alza Tu Voz'],['Resultado','Alza Tus Ojos'],['Decisión','Sin descarga automática']])+'<div class="actions">'+btn('retry','Buscar de nuevo','primary')+btn('later','Aplazar')+'</div>'
+ if(r.state==='err')return hint('La búsqueda se interrumpió','Se agotó el tiempo de espera. Puedes reintentar solo esta canción sin repetir las demás.','bad')+btn('retry',ico('time')+'Reintentar esta canción','primary')
+ if(r.state==='ok')return hint('Archivo guardado',r.note==='Sin verificar'?'El archivo existe. La identidad aún no se ha comprobado.':'La operación de guardado finalizó.')+facts([['Archivo',r.name+'.mp3'],['Identidad',r.note],['Acción disponible','Ver comprobaciones']])+'<div class="actions">'+btn('proof','Ver comprobaciones')+'</div>'
+ return hint(tags[r.state][2],r.picked?'Elegiste Tú y Yo (En Vivo). Aún falta completar la verificación.':'La ejecución continúa en segundo plano. Usa «Simular avance» para pasar a la etapa siguiente.')+facts([['Etapa',tags[r.state][2]],['Transferencia',r.state==='get'?r.pct+' %':'Sin iniciar'],['Evidencia',r.note]])
+}
+function detail(){
+ const r=data[selected]
+ if(!r){$('detail').innerHTML='<div class="empty">Selecciona una canción para consultar sus detalles.</div>';return}
+ $('detail').innerHTML='<div class="top"><div class="flex spread">'+tag(r.state)+'<small>'+(r.state==='ok'?'Archivo guardado':'Sin archivo final')+'</small><button id="back" data-action="back">'+ico('left')+'Lista</button></div><h2>'+r.name+'</h2><p class="sub">'+r.artist+'</p></div><div class="tabs">'+[r.state==='rev'?'Versiones':'Resumen','Comprobaciones','Recorrido'].map((t,i)=>'<button aria-pressed="'+(i===tab)+'" data-tab="'+i+'">'+t+'</button>').join('')+'</div><div class="inner">'+(tab===0?actionPanel(r):tab===2?timeline(historyList.filter(h=>h.id===selected)):facts([['Resultado',r.note],['Elección',r.picked?'Tú y Yo (En Vivo)':r.state==='rev'?'Pendiente':'Sin registro'],['Título',r.id===0?'A coincide · B solo coincide en el alias':r.id===1?'Conflicto':'Sin registro'],['Huella',r.note==='Huella coincidente'?'Coincide':'Sin registro'],['Idioma cantado','Sin comprobar'],['Modelo','Decider local · Sin puntuación registrada'],['Revisión humana',r.note==='Aceptada por ti'?'Aceptada':'Sin confirmar']])+'<small style="margin-top:14px">Los datos de esta maqueta son ilustrativos.</small>')+'</div>'
+}
+function switchTo(i,focus=-1){
+ section=i;filter='';tab=0;$('query').value='';$('layout').classList.toggle('open',focus>=0);if(focus>=0)selected=focus;render()
+}
+function showNotice(s){
+ $('notice').innerHTML='<span>'+s+'</span>'+(undo?'<button data-action="undo">Deshacer</button>':'')+'<button data-action="hide" aria-label="Cerrar">'+ico('close')+'</button>'
+}
+function save(){undo=JSON.stringify({data,selected})}
+function act(k){
+ if(k==='undo'&&undo){
+  const old=JSON.parse(undo);data=old.data;undo=null;activity(old.selected,'Cambio deshecho','Se recuperó el estado anterior de la simulación.');switchTo(0,old.selected);showNotice('Estado restaurado.');return
+ }
+ if(k==='hide'){$('notice').innerHTML='';return}
+ if(k==='all'){switchTo(0);return}
+ if(k==='back'){$('layout').classList.remove('open');return}
+ if(k==='proof'){tab=1;detail();return}
+ if(k==='later'){
+  let r=visible.find(r=>r.id!==selected&&r.state==='rev')
+  activity(selected,'Decisión aplazada','La canción sigue disponible en Revisión.')
+  if(r){selected=r.id;tab=0;render()}else switchTo(0)
+  showNotice('Sigue pendiente para más tarde.');return
+ }
+ if(k==='pick'||k==='retry'){
+  save();const r=data[selected];r.picked=k==='pick';r.state='wait';r.note=r.picked?'A por verificar':'Reintento pendiente';r.pct=0
+  activity(r.id,r.picked?'Elegiste la edición A':'Reintento solicitado',r.picked?'Tú y Yo (En Vivo) · Solo para este intento.':'Se conservaron las otras solicitudes.')
+  tab=0;render();showNotice(r.name+' volvió a la cola.');return
+ }
+}
+function advance(){
+ undo=null;$('notice').innerHTML=''
+ for(const r of data){
+  if(r.state==='get'){r.state='ok';r.note='Sin verificar'}
+  else if(r.state==='check'){r.state='get';r.pct=35;r.note='Evidencia parcial'}
+  else if(r.state==='find'&&r.id===1){r.state='rev';r.note='Título distinto'}
+  else if(r.state==='find'){r.state='check';r.note='Analizando voz'}
+  else if(r.state==='wait'){r.state=r.picked?'check':'find';r.note=r.picked?'Analizando voz':'Sin comprobar'}
+  else continue
+  activity(r.id,tags[r.state][2],r.note)
+ }
+ render()
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return
+ const d=b.dataset
+ if(d.action)act(d.action)
+ if(d.nav!==undefined)switchTo(+d.nav)
+ if(d.filter){filter=filter===d.filter?'':d.filter;section=0;tab=0;$('query').value='';$('layout').classList.remove('open');render()}
+ if(d.song!==undefined){selected=+d.song;tab=0;$('layout').classList.add('open');render();if(matchMedia('(max-width:920px)').matches)$('detail').scrollIntoView({block:'start'});else document.querySelector('[data-song="'+selected+'"]')?.focus({preventScroll:true})}
+ if(d.open!==undefined){switchTo(0,+d.open);tab=2;detail();$('detail').scrollIntoView({block:'nearest'})}
+ if(d.tab!==undefined){tab=+d.tab;detail();document.querySelector('[data-tab="'+tab+'"]').focus({preventScroll:true})}
+})
+$('query').oninput=()=>{tab=0;render()}
+$('clear').onclick=()=>{filter='';$('query').value='';render()}
+$('reset').innerHTML=ico('time')+'Reiniciar ejemplo';$('reset').onclick=reset
+$('mag').innerHTML=ico('search')
+$('step').onclick=advance
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){$('notice').innerHTML='';$('layout').classList.remove('open');document.querySelector('[data-song="'+selected+'"]')?.focus()}
+ if(e.target.dataset.song!==undefined&&['ArrowDown','ArrowUp'].includes(e.key)){
+  e.preventDefault();const row=visible[visible.findIndex(r=>r.id===selected)+(e.key==='ArrowDown'?1:-1)]
+  if(row){selected=row.id;tab=0;render();document.querySelector('[data-song="'+selected+'"]').focus()}
+ }
+})
+reset()
+</script></body></html>

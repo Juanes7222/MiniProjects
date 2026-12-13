@@ -29,6 +29,10 @@ class DownloaderEvents:
     Subclass and override whichever hooks you need.
     """
 
+    def admit_song(self, artist: str, song: str) -> bool:
+        """Wait before starting a song. False leaves it pending without a result."""
+        return True
+
     def on_session_start(self, total: int, is_verify: bool = False) -> None:
         """Fired once before any downloads begin."""
 
@@ -46,6 +50,9 @@ class DownloaderEvents:
 
     def on_no_results(self, artist: str, song: str, source: str) -> None:
         """Fired when a source returns zero results."""
+
+    def on_inference_start(self, artist: str, song: str, provider: str) -> None:
+        """Fired before asking a decision provider to evaluate the shortlist."""
 
     def on_candidates_scored(
         self,

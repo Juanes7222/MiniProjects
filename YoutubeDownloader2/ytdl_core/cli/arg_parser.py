@@ -630,6 +630,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         dest="report",
     )
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--tui", action="store_true", help="Open the interactive terminal dashboard (install [tui])")
+    p.add_argument("--quiet", action="store_true", help="Suppress regular terminal output for automation")
     p.add_argument("--interactive", action="store_true")
     p.add_argument(
         "--select",
@@ -737,6 +739,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         p.set_defaults(**settings)
 
     args = p.parse_args(argv)
+    if args.tui and (args.quiet or args.interactive or args.select or args.url or args.repair):
+        p.error("--tui is incompatible with --quiet, --interactive, --select, --url and --repair")
+    if args.tui and args.dry_run and (args.review or args.verify):
+        p.error("--tui --dry-run cannot be combined with --review or --verify")
+    if args.quiet and (args.interactive or args.select or args.review):
+        p.error("--quiet cannot be combined with interactive prompts or --review")
     args.profiles_path = profiles_path
     if known.report:
         args.report = known.report

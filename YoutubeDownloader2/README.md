@@ -35,6 +35,22 @@ After installing with the `cli` dependencies, you can use the command-line inter
 ytdl --help
 ```
 
+## Terminal dashboard
+
+Install with `pip install -e ".[tui]"`. Start with a search preview, then open
+the review queue for recordings already in your output folder.
+
+```bash
+ytdl --file song.json --tui --dry-run
+ytdl --file song.json --tui --review --active-review
+```
+
+Use `ytdl --file song.json --tui --skip-existing` to start a download batch.
+Press `?` for shortcuts or `Ctrl+P` for commands. The standard CLI remains
+the default. Use `--quiet` for unattended runs.
+
+[Guía del panel en español](docs/TERMINAL.md) · [Captura de la simulación](docs/terminal.png)
+
 ## Profiles
 
 Copy `profiles.example.toml` to `profiles.toml` and run:

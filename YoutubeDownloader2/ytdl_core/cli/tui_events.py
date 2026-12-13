@@ -1,0 +1,131 @@
+"""Worker-to-UI messages. Workers never touch widgets or SQLite."""
+
+from __future__ import annotations
+
+import re
+import threading
+from queue import SimpleQueue
+from typing import Any
+
+from ..events import DownloaderEvents
+from ..matching import media_id
+from ..result import DownloadResult
+
+Pair = tuple[str, str]
+
+
+def plain(value: Any) -> str:
+    return " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", str(value)).split())
+
+
+def snapshot(ranked):
+    # Don't retain yt-dlp entries (formats, credentials, thumbnails, etc.).
+    return [
+        dict(
+            title=row.get("title"),
+            channel=row.get("channel") or row.get("uploader"),
+            source=row.get("_source"),
+            album=row.get("album"),
+            artist=row.get("artist"),
+            review=row.get("_review_reason"),
+            duration=row.get("duration"),
+            id=media_id(row),
+            score=row.get("_heuristic_score", row.get("_composite_score", score)),
+            breakdown=row.get("_score_breakdown") or breakdown,
+            model=row.get("_decision_ranking_score"),
+            gates=row.get("_decision_failed_gates"),
+            dimensions=row.get("_decision_dimensions"),
+            acceptance=row.get("_acceptance_probability"),
+        )
+        for row, score, breakdown in ranked
+    ]
+
+
+class TerminalEvents(DownloaderEvents):
+    def __init__(self):
+        self.messages: SimpleQueue[tuple[str, Pair | None, Any]] = SimpleQueue()
+        self._progress: dict[Pair, tuple[float, float]] = {}
+        self._lock = threading.Lock()
+        self.ready = threading.Event()
+        self.ready.set()
+        self.stopped = threading.Event()
+        self.published: set[Pair] = set()
+        self.annotations: dict[Pair, dict] = {}
+        self.verifying = False
+
+    def stop(self):
+        self.stopped.set()
+        self.ready.set()
+
+    def admit_song(self, artist, song):
+        self.ready.wait()
+        if self.stopped.is_set():
+            return False
+        self.stage(artist, song, "Verificando" if self.verifying else "Preparando")
+        return True
+
+    def stage(self, artist, song, label):
+        self.messages.put(("stage", (artist, song), label))
+
+    def on_session_start(self, total, is_verify=False):
+        self.published.clear()
+        self.verifying = is_verify
+
+    def on_search_start(self, artist, song, source):
+        self.stage(artist, song, "Buscando")
+
+    def on_inference_start(self, artist, song, provider):
+        self.stage(artist, song, f"IA · {provider}")
+
+    def on_candidates_scored(self, artist, song, ranked):
+        self.messages.put(("candidates", (artist, song), snapshot(ranked)))
+
+    def on_verification_status(self, artist, song, score, score_label, fp_label):
+        self.stage(artist, song, "Verificando")
+
+    def on_fingerprint_start(self, artist, song, seconds):
+        self.stage(artist, song, "Huella")
+
+    def on_fingerprint_result(self, artist, song, verified, confidence, matched_title):
+        self.stage(artist, song, "Huella válida" if verified else "Sin confirmar")
+
+    def on_download_start(self, artist, song, url):
+        self.stage(artist, song, "Descargando")
+
+    def on_download_progress(self, artist, song, percent, speed_bps, downloaded_bytes, total_bytes):
+        with self._lock:
+            self._progress[(artist, song)] = (percent or 0, speed_bps or 0)
+
+    def take_progress(self):
+        with self._lock:
+            updates, self._progress = self._progress, {}
+        return updates
+
+    def on_download_retry(self, artist, song, attempt, max_attempts, error, wait_seconds):
+        self.stage(artist, song, f"Reintento {attempt}/{max_attempts}")
+
+    def on_post_check_summary(
+        self, artist, song, dur_ok, actual_dur, silence_ratio, silence_checked=True
+    ):
+        self.stage(artist, song, "Posproceso")
+
+    def on_info(self, message):
+        self.messages.put(("info", None, plain(message)))
+
+    def on_warn(self, message):
+        self.messages.put(("warn", None, plain(message)))
+
+    def on_disk_full(self):
+        self.on_warn("Disco lleno")
+
+    def on_result(self, result: DownloadResult):
+        key = (result.artist, result.song)
+        with self._lock:
+            self.published.add(key)
+        self.messages.put(("result", key, result.to_dict()))
+
+    def on_session_complete(self, results, elapsed):
+        # Verification returns cached hits without a per-item callback.
+        for result in results:
+            if (result.artist, result.song) not in self.published:
+                self.on_result(result)

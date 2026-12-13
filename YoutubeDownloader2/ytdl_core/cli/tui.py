@@ -1,0 +1,966 @@
+"""Interactive terminal dashboard. The Textual event loop owns all view state."""
+
+from __future__ import annotations
+
+import time
+from collections import Counter, defaultdict, deque
+from pathlib import Path
+from queue import Empty
+from typing import Any, ClassVar
+
+from rich.text import Text
+from textual import events
+from textual.app import App, ComposeResult, SystemCommand
+from textual.binding import Binding, BindingType
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.screen import ModalScreen
+from textual.theme import Theme
+from textual.widgets import Button, DataTable, Footer, Input, RichLog, Static
+
+from ..utils import normalize_title, sanitize_filename
+from .review import _play_clip, _stop_player
+from .tui_detail import details, label
+from .tui_events import Pair, TerminalEvents, plain
+from .tui_session import History, Monitor, feedback, library, run_batch
+
+VIEWS = ("Descargas", "Revisión", "Biblioteca", "Historial", "Ajustes")
+FILTERS = ("Todas", "En curso", "Revisar", "Fallidas", "Listas")
+HELP = """1–5     Cambiar de vista
+↑ ↓     Elegir canción    ·    Tab cambia el foco
+/       Buscar por título, artista, fuente o estado
+F       Alternar filtro en la cola
+Intro   Ampliar el detalle    ·    Esc vuelve o limpia
+[ ]     Comparar candidatos    ·    ↑ ↓ desplazan el detalle
+< >     Ajustar el ancho del detalle
+Z       Ampliar tabla    ·    M modo simple    ·    T tema
+P       Pausar la entrada de nuevas canciones
+R       Reintentar una descarga fallida sin reemplazar
+L       Escuchar o detener un fragmento del archivo local
+A / X   Aceptar o rechazar en Revisión con confirmación
+F5      Actualizar la biblioteca una vez finalizado el lote
+Ctrl+P  Paleta de comandos    ·    Q salir
+
+La puntuación del modelo sirve para ordenar. Solo se muestra
+una probabilidad de aceptación si hay calibración disponible."""
+
+
+class Dialog(ModalScreen[bool]):
+    BINDINGS = [("escape", "cancel", "Volver"), ("q", "cancel", "Volver")]
+
+    def __init__(self, message, confirm=""):
+        super().__init__()
+        self.message = message
+        self.confirm = confirm
+
+    def compose(self):
+        with Vertical(id="dialog"):
+            with VerticalScroll():
+                yield Static(Text(self.message))
+            with Horizontal():
+                yield Button("Volver  Esc", id="cancel")
+                if self.confirm:
+                    yield Button(self.confirm, id="yes", variant="warning")
+
+    def action_cancel(self):
+        self.dismiss(False)
+
+    def on_button_pressed(self, event):
+        event.stop()
+        self.dismiss(event.button.id == "yes")
+
+
+class Dashboard(App[None]):
+    TITLE = "YTDL"
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("slash", "find", "Buscar"),
+        Binding("f", "filter", "Filtrar"),
+        Binding("p", "pause", "Pausa"),
+        Binding("l", "listen", "Oír"),
+        Binding("r", "retry", "Reintentar"),
+        Binding("question_mark", "guide", "Ayuda"),
+        Binding("q", "leave", "Salir"),
+        Binding("ctrl+q", "leave", "Salir", priority=True, show=False),
+        Binding("ctrl+c", "leave", "Salir", priority=True, show=False),
+        *[Binding(str(i), f"view({i})", name, show=False) for i, name in enumerate(VIEWS, 1)],
+        *[
+            Binding(key, action, "", show=False)
+            for key, action in (
+                ("a", "judge(True)"),
+                ("x", "judge(False)"),
+                ("f5", "reload"),
+                ("left_square_bracket", "candidate(-1)"),
+                ("right_square_bracket", "candidate(1)"),
+                ("less_than_sign", "width(-5)"),
+                ("greater_than_sign", "width(5)"),
+                ("z", "zoom"),
+                ("m", "simple"),
+                ("t", "themes"),
+                ("escape", "back"),
+                ("enter", "inspect"),
+            )
+        ],
+    ]
+    CSS = """
+    Screen { background:$background; color:$text; }
+    #top { height:1; margin:1 2 0 2; }
+    #brand { width:auto; color:$accent; text-style:bold; }
+    #resources { width:1fr; text-align:right; color:$text-muted; }
+    #tabs { margin:1 1 0 1; height:1; }
+    Button { min-width: 4; height:1; border:none; padding:0 1; width:1fr; background:$surface; color:$text-muted; }
+    Button:hover, Button:focus { background:$primary 35%; color:$text; border:none; }
+    Button.current { color:$background; background:$accent; text-style:bold; }
+    #summary { margin:1 2 0 2; height:1; }
+    #body { height:1fr; padding:0 1; overflow:hidden; }
+    #left, #inspect, #log, #settings {
+        border:round $primary 50%; border-title-color:$accent; border-title-style:bold;
+        border-subtitle-color:$text-muted; background:$surface;
+    }
+    #left:focus-within, #inspect:focus { border:round $accent; }
+    #left { width:1fr; overflow:hidden; }
+    #inspect { width:40%; padding:0 1; }
+    #text, #options {height:auto;}
+    DataTable {height:1fr; width:100%; background:$surface;}
+    DataTable > .datatable--header { background:$panel; color:$text-muted; text-style:bold; }
+    DataTable > .datatable--cursor { background:$primary 32%; color:$text; text-style:bold; }
+    DataTable:focus > .datatable--cursor { background:$primary 50%; color:$text; }
+    DataTable > .datatable--odd-row {background:$background 45%;}
+    #search {height:3; display:none; border:tall $primary; }
+    #empty { display:none; content-align:center middle; height:1fr; color:$text-muted; }
+    #log {height:6; margin:0 1; padding:0 1;}
+    #settings { display:none; width:100%; padding:1 2; }
+    #actions {height:1; margin:0 1; }
+    Footer {height:1;}
+    Dialog {align:center middle; background:$background 70%;}
+    #dialog {width:70; max-width:96%; height:auto; max-height:90%; background:$surface; padding:1 2; border:round $accent;}
+    #dialog VerticalScroll {height:auto; max-height:65vh;}
+    #dialog Horizontal {height:1; margin-top:1;}
+    #dialog Button { background:$panel; color:$text;}
+    #dialog Button:focus { background:$primary; }
+    #dialog #yes {color:$warning;}
+    .short #top, .short #summary, .short #tabs {margin-top:0;}
+    """
+
+    def __init__(self, args, config, songs, events_sink: TerminalEvents, dl, log_file=None):
+        super().__init__()
+        self.register_theme(
+            Theme(
+                name="nocturno",
+                primary="#4085b5",
+                secondary="#8c9fff",
+                accent="#54e0c1",
+                background="#0b121c",
+                surface="#101d2b",
+                panel="#192c3e",
+                foreground="#e3edf7",
+                warning="#ffc069",
+                error="#ff8489",
+                success="#67deb0",
+                dark=True,
+            )
+        )
+        self.theme = "nocturno"
+        self.args, self.config, self.sink, self.dl = args, config, events_sink, dl
+        self.log_file = log_file
+        self.songs = {a: list(dict.fromkeys(titles)) for a, titles in songs.items()}
+        self.queue: dict[Pair, dict] = {
+            (a, s): {} for a, titles in self.songs.items() for s in titles
+        }
+        self.choices: dict[Pair, list] = {}
+        self.timeline: dict[Pair, deque] = defaultdict(lambda: deque(maxlen=32))
+        self.speed: dict[Pair, float] = {}
+        self.monitor = Monitor()
+        self.resources = ""
+        self.history = History(args.output)
+        self.records: dict = {}
+        self.pending: dict = {}
+        self.past: dict = {}
+        self.keys: list[Any] = []
+        self.positions: dict[Any, int] = {}
+        self.view = 2 if args.review else 1
+        self.mode = (
+            "Simulación"
+            if args.dry_run
+            else "Verificación"
+            if args.verify
+            else "Revisión"
+            if args.review
+            else "Descarga"
+        )
+        self.running = self.closing = self.simple = self.expanded = self.zoom = False
+        self.focused_key: Any = None
+        self.choice = self.filter_index = 0
+        self.panel_width = 40
+        self.search_text = ""
+        self.started = self.ended = time.monotonic()
+        self.player = None
+        self.playing: Pair | None = None
+        self.rate: deque[int] = deque(maxlen=12)
+        self.failure = ""
+        self.size_key = (0, 0)
+        self.initialized = False
+
+    def compose(self) -> ComposeResult:
+        with Horizontal(id="top"):
+            yield Static("▰  YTDL   /   " + self.mode.upper(), id="brand")
+            yield Static(id="resources")
+        with Horizontal(id="tabs"):
+            for i, name in enumerate(VIEWS, 1):
+                yield Button(f"{i}  {name}", id=f"tab{i}")
+        yield Static(id="summary")
+        with Horizontal(id="body"):
+            with Vertical(id="left"):
+                yield Input(placeholder="Buscar canción, artista o estado…", id="search")
+                yield DataTable(id="list", cursor_type="row", zebra_stripes=True)
+                yield Static(id="empty")
+            with VerticalScroll(id="inspect"):
+                yield Static(id="text")
+            with VerticalScroll(id="settings"):
+                yield Static(id="options")
+        yield RichLog(id="log", highlight=False, markup=False, max_lines=500, wrap=False)
+        with Horizontal(id="actions"):
+            for name, key in (
+                ("Detalle", "detail"),
+                ("‹ Anterior", "prev"),
+                ("Siguiente ›", "next"),
+                ("A Aceptar", "accept"),
+                ("X Rechazar", "reject"),
+                ("M Simple", "simple"),
+                ("T Tema", "theme"),
+            ):
+                yield Button(name, id=key)
+        yield Footer()
+
+    def on_mount(self):
+        self.home = self.screen
+        self.table = self.query_one(DataTable)
+        self.search = self.query_one(Input)
+        self.left = self.query_one("#left", Vertical)
+        self.inspector = self.query_one("#inspect", VerticalScroll)
+        self.content = self.query_one("#text", Static)
+        self.logbox = self.query_one(RichLog)
+        self.logbox.border_title = "Actividad"
+        self.logbox.border_subtitle = "Ctrl+P  Comandos"
+        self.home.query_one("#settings").border_title = "Preferencias de sesión"
+        self.initialized = True
+        self.reload_records()
+        self.action_view(self.view)
+        self.set_interval(0.12, self.drain)
+        self.set_interval(1, self.tick)
+        self.tick()
+        self.note(f"{len(self.queue)} solicitudes únicas · {self.mode}")
+        if self.history.error:
+            self.note(self.history.error, True)
+        if not self.args.review and self.queue:
+            self.start_work(self.songs)
+
+    def on_unmount(self):
+        self.sink.stop()
+        _stop_player(self.player)
+        self.history.close()
+        self.monitor.close()
+
+    def start_work(self, songs, retry=False):
+        self.started = time.monotonic()
+        self.failure = ""
+        self.running = True
+        self.run_worker(
+            lambda: run_batch(self.args, self.config, self.dl, self.sink, songs, retry), thread=True
+        )
+
+    def note(self, message, warn=False):
+        stamp = time.strftime("%H:%M:%S")
+        line = Text(stamp + "   ", "dim")
+        line.append(plain(message), "yellow" if warn else "")
+        self.logbox.write(line)
+        if self.log_file:
+            try:
+                print(line.plain, file=self.log_file, flush=True)
+            except OSError:
+                self.log_file = None
+                self.notify("Error al escribir el registro", severity="error")
+
+    def tick(self):
+        if self.player and self.player.poll() is not None:
+            self.player = self.playing = None
+        self.rate.append(min(7, int(sum(self.speed.values()) / 524288)))
+        graph = "".join("▁▂▃▄▅▆▇█"[n] for n in self.rate)
+        self.resources = self.monitor.sample()
+        if self.size.width >= 105 and not self.simple:
+            inference = [
+                r["stage_ms"]["inference"]
+                for r in self.queue.values()
+                if "inference" in r.get("stage_ms", {})
+            ]
+            if inference:
+                self.resources += f"   IA {sum(inference) / len(inference):.0f} ms"
+            self.resources += f"   {graph}  {sum(self.speed.values()) / 2**20:.1f} MiB/s"
+        self.home.query_one("#resources", Static).update(self.resources if not self.simple else "")
+        self.summary()
+
+    def summary(self):
+        counts = Counter(r.get("status") for r in self.queue.values())
+        total = len(self.queue)
+        done = sum(
+            counts[s]
+            for s in ("downloaded", "verified", "skipped", "failed", "preview", "unmatched")
+        )
+        elapsed = int((time.monotonic() if self.running else self.ended) - self.started)
+        state = (
+            "Cerrando"
+            if self.closing
+            else "Error"
+            if self.failure
+            else "Pausa"
+            if self.running and not self.sink.ready.is_set()
+            else "En curso"
+            if self.running
+            else "Finalizado"
+        )
+        accent = self.current_theme.accent or "cyan"
+        bar = Text(no_wrap=True, overflow="ellipsis")
+        if self.args.review:
+            bar.append(
+                f"{len(self.pending)} por revisar   ·   {len(self.records)} registros", accent
+            )
+        else:
+            bar.append(f"{state}  ", "bold " + accent if not self.failure else "bold red")
+            width = 17 if self.size.width >= 100 else 8
+            n = int(width * done / max(1, total))
+            bar.append("━" * n, accent)
+            bar.append("─" * (width - n), "dim")
+            bar.append(f"  {done}/{total}   {elapsed // 60:02d}:{elapsed % 60:02d}   ")
+            if self.size.width >= 95:
+                if not self.args.dry_run:
+                    bar.append(
+                        f"✓ {counts['downloaded'] + counts['verified']}   ↷ {counts['skipped']}   "
+                    )
+                if self.running and done and done < total and self.sink.ready.is_set():
+                    eta = int(elapsed * (total - done) / done)
+                    bar.append(f"~{eta // 60:02d}:{eta % 60:02d}   ", "dim")
+            bar.append(f"{counts['failed']} fallos   ", "bold red" if counts["failed"] else "dim")
+            if self.args.dry_run:
+                bar.append(
+                    f"{counts['unmatched']} sin propuesta",
+                    "yellow" if counts["unmatched"] else "dim",
+                )
+            else:
+                bar.append(f"{len(self.pending)} por revisar", "yellow" if self.pending else "dim")
+        if self.playing:
+            bar.append(f"   ♫ {plain(self.playing[1])}", accent)
+        self.home.query_one("#summary", Static).update(bar)
+
+    def drain(self):
+        dirty = set()
+        save = []
+        finished = False
+        for _ in range(350):
+            try:
+                kind, key, value = self.sink.messages.get_nowait()
+            except Empty:
+                break
+            if kind == "done":
+                finished = True
+            elif kind == "error":
+                self.failure = value
+                self.note(value, True)
+                self.notify(plain(value), severity="error", timeout=12)
+            elif not key:
+                self.note(value, kind == "warn")
+            elif key in self.queue:
+                dirty.add(key)
+                if kind == "result":
+                    self.speed.pop(key, None)
+                    self.queue[key] = value
+                    save.append((key, self.mode, value, self.choices.get(key, [])))
+                    event = label(value)
+                elif kind == "candidates":
+                    self.choices[key] = value
+                    event = f"{len(value)} candidatos"
+                    self.queue[key]["status"] = event
+                else:
+                    event = value
+                    self.queue[key]["status"] = event
+                self.timeline[key].append((time.strftime("%H:%M:%S"), event))
+                self.note(f"{event}  ·  {key[0]}  /  {key[1]}", event == "Fallida")
+        for pair, (percent, speed) in self.sink.take_progress().items():
+            if pair in self.queue and self.queue[pair].get("status") == "Descargando":
+                self.queue[pair]["percent"] = percent
+                self.speed[pair] = speed
+                dirty.add(pair)
+        previous_error = self.history.error
+        self.history.save(save)
+        if self.history.error != previous_error:
+            self.note(self.history.error, True)
+        if finished:
+            self.running = False
+            self.sink.ready.set()
+            self.ended = time.monotonic()
+            self.speed.clear()
+            self.note("Sesión terminada" if not self.failure else self.failure, bool(self.failure))
+            if self.closing:
+                self.exit()
+                return
+            self.reload_records()
+            self.rebuild()
+        elif dirty and self.view == 1:
+            if (self.filter_index or self.search_text) and any(
+                bool(self.visible(pair)) != (pair in self.positions) for pair in dirty
+            ):
+                self.rebuild()
+            else:
+                for pair in dirty:
+                    if pair in self.positions:
+                        idx = self.positions[pair]
+                        for col in ("state", "source"):
+                            if col in self.cols:
+                                self.table.update_cell(str(idx), col, self.cell(pair, col))
+                if self.selected() in dirty:
+                    self.render_detail()
+        if dirty or finished:
+            self.summary()
+
+    def reload_records(self):
+        self.records, self.pending = library(self.args, self.config, self.songs)
+        if self.args.review:
+            for pair in self.queue:
+                self.queue[pair] = self.records.get(pair, {"status": "Sin registro"})
+        self.past = {
+            i: (
+                (a, s),
+                {
+                    "status": status,
+                    "source": mode,
+                    "date": time.strftime("%d/%m %H:%M", time.localtime(ts)),
+                },
+            )
+            for i, ts, a, s, mode, status in self.history.recent()
+        }
+
+    def selected(self):
+        i = self.table.cursor_row
+        return self.keys[i] if 0 <= i < len(self.keys) else None
+
+    def item(self, key):
+        if self.view == 4:
+            return self.past[key]
+        return key, (self.queue if self.view == 1 else self.records)[key]
+
+    def visible(self, key):
+        pair, row = self.item(key)
+        if self.view == 1 and self.filter_index:
+            status = row.get("status")
+            if not (
+                False,
+                status
+                and status
+                not in ("verified", "failed", "skipped", "preview", "downloaded", "unmatched"),
+                row.get("decision_needs_review") or status == "unmatched" or pair in self.pending,
+                status == "failed",
+                status in ("verified", "downloaded", "preview", "skipped"),
+            )[self.filter_index]:
+                return False
+        return not self.search_text or self.search_text in normalize_title(
+            " ".join(
+                [
+                    *pair,
+                    label(row),
+                    row.get("source") or "",
+                    row.get("matched_title") or row.get("source_title") or "",
+                ]
+            )
+        )
+
+    def cell(self, key, col):
+        pair, row = self.item(key)
+        state = label(row)
+        color = ""
+        if col == "state":
+            if state == "Descargando" and "percent" in row:
+                state = f"↓ {row['percent']:.1f}%"
+            if state in ("Fallida", "Rechazada"):
+                color = "bold #fa8589" if self.current_theme.dark else "bold #9b2735"
+            elif state in ("Revisar", "Sin propuesta") or self.view == 2:
+                color = "#f5af54" if self.current_theme.dark else "#874405"
+            elif state == "En cola":
+                color = "dim"
+            elif state != "Omitida":
+                color = self.current_theme.accent if self.current_theme.dark else "#006954"
+        data = {
+            "state": state,
+            "song": pair[1],
+            "artist": pair[0],
+            "source": row.get("source") or "—",
+            "date": row.get("date"),
+        }
+        result = Text(plain(data[col]), style=color, no_wrap=True)
+        result.truncate(self.cols[col], overflow="ellipsis")
+        return result
+
+    def rebuild(self):
+        old = self.selected()
+        idx = self.table.cursor_row
+        self.table.clear(columns=True)
+        self.keys = []
+        if self.view == 5:
+            self.options()
+            return
+        data = (self.queue, self.pending, self.records, self.past)[self.view - 1]
+        self.keys = [key for key in data if self.visible(key)]
+        self.positions = {key: i for i, key in enumerate(self.keys)}
+        width = self.size.width - 9
+        if self.inspector.display and not self.expanded:
+            width -= int((self.size.width - 2) * self.panel_width / 100)
+        self.cols = {}
+        if self.view == 4:
+            self.cols["date"] = 11
+        if width >= 83:
+            self.cols["source"] = 12
+        self.cols["state"] = min(15, max(10, width // 4))
+        room = max(18, width - sum(self.cols.values()) - 2 * (len(self.cols) + 2))
+        self.cols["artist"] = int(room * 0.45)
+        self.cols["song"] = room - self.cols["artist"]
+        titles = {
+            "date": "Fecha",
+            "source": "Acción" if self.view == 4 else "Fuente",
+            "state": "Estado",
+            "artist": "Artista",
+            "song": "Canción",
+        }
+        for col, w in self.cols.items():
+            self.table.add_column(titles[col], key=col, width=w)
+        for i, key in enumerate(self.keys):
+            self.table.add_row(*(self.cell(key, c) for c in self.cols), key=str(i))
+        self.left.border_title = f"{VIEWS[self.view - 1]}   {len(self.keys)}"
+        self.left.border_subtitle = (
+            FILTERS[self.filter_index]
+            if self.view == 1
+            else "Últimos 2.000"
+            if self.view == 4
+            else "F5 Actualizar"
+        )
+        empty = self.home.query_one("#empty", Static)
+        empty.update(
+            "Sin coincidencias"
+            if self.search_text or self.filter_index
+            else ("Cola vacía", "Sin pendientes", "Sin registros", "Sin actividad guardada")[
+                self.view - 1
+            ]
+        )
+        empty.display = not self.keys
+        self.table.display = bool(self.keys)
+        if self.keys:
+            self.table.move_cursor(
+                row=self.positions.get(old, min(idx, len(self.keys) - 1)), animate=False
+            )
+        self.render_detail()
+
+    def render_detail(self):
+        key = self.selected()
+        if key != self.focused_key:
+            self.focused_key = key
+            self.choice = 0
+            self.inspector.scroll_home(animate=False)
+        self.inspector.border_title = "Inspector"
+        self.inspector.border_subtitle = "Esc Volver" if self.expanded else "Intro Ampliar"
+        if not key:
+            self.content.update(Text("Selecciona una canción", style="dim"))
+            return
+        pair, row = self.item(key)
+        if self.view == 4:
+            row = self.history.detail(key)
+            candidates = row.get("candidates", [])
+        else:
+            candidates = self.choices.get(pair, []) if self.view == 1 else []
+        self.choice = min(self.choice, max(0, len(candidates) - 1))
+        self.content.update(
+            details(
+                pair,
+                row,
+                candidates,
+                self.choice,
+                self.timeline.get(pair) if self.view == 1 else None,
+                self.current_theme.accent or "cyan",
+                not self.simple,
+            )
+        )
+
+    def options(self):
+        args = self.args
+        opts = Text()
+        for title, fields in [
+            (
+                "PANTALLA",
+                [
+                    ("T   Tema", self.theme),
+                    ("M   Detalle", "Simple" if self.simple else "Avanzado"),
+                    ("< > Ancho", f"{self.panel_width}%"),
+                    ("Ctrl+P", "Más comandos"),
+                ],
+            ),
+            (
+                "SESIÓN",
+                [
+                    ("Modo", self.mode),
+                    ("Destino", args.output.resolve()),
+                    ("Formato", f"{args.format} · {args.quality} kbps"),
+                    ("Fuentes", ", ".join(args.sources)),
+                    ("Trabajadores", args.workers),
+                    ("Huella", args.fingerprint_mode),
+                    (
+                        "Clasificación",
+                        getattr(
+                            self.dl, "decision_provider", "heurística" if args.dry_run else "—"
+                        ),
+                    ),
+                    ("Umbral heurístico", args.score_threshold),
+                    ("Umbral del modelo", args.decision_threshold),
+                ],
+            ),
+            (
+                "DATOS LOCALES",
+                [
+                    ("Historial", self.history.error or ".ytdl-history.sqlite3"),
+                    ("Reglas", self.config.SELECTION_RULES_PATH),
+                    ("Equipo", self.resources or "Sin telemetría"),
+                ],
+            ),
+        ]:
+            opts.append(title + "\n", "bold " + (self.current_theme.accent or "cyan"))
+            for name, val in fields:
+                opts.append(f"{name:<22}", "dim")
+                opts.append(plain(val) + "\n")
+            opts.append("\n")
+        self.home.query_one("#options", Static).update(opts)
+
+    def layout_panels(self):
+        width, height = self.size
+        self.size_key = (width, height)
+        self.home.set_class(height < 30, "short")
+        settings = self.view == 5
+        self.left.display = not settings and not self.expanded
+        self.inspector.display = not settings and (
+            self.expanded or (not self.simple and not self.zoom and width >= 94)
+        )
+        self.inspector.styles.width = "100%" if self.expanded else f"{self.panel_width}%"
+        self.home.query_one("#settings").display = settings
+        self.logbox.display = height >= 25 and not (
+            self.simple or self.expanded or self.zoom or settings
+        )
+        for i, name in enumerate(VIEWS, 1):
+            tab = self.home.query_one(f"#tab{i}", Button)
+            tab.label = f"{i}  {name}" if width >= 75 else f"{i} {name[:4]}"
+            tab.set_class(i == self.view, "current")
+        for name in ("accept", "reject", "prev", "next", "detail"):
+            self.home.query_one("#" + name).display = (
+                self.view == 2
+                if name in ("accept", "reject")
+                else self.view in (1, 4)
+                if name in ("prev", "next")
+                else not settings
+            )
+        self.home.query_one("#simple", Button).label = "M Avanzado" if self.simple else "M Simple"
+        self.home.query_one("#detail", Button).label = "Esc Volver" if self.expanded else "Detalle"
+        self.rebuild()
+
+    def on_resize(self, event: events.Resize):
+        if self.initialized and self.size_key != tuple(event.size):
+            # Textual updates App.size in its own handler after this one.
+            self.call_after_refresh(self.resize_panels)
+
+    def resize_panels(self):
+        if self.size_key != tuple(self.size):
+            self.layout_panels()
+            self.tick()
+
+    def action_view(self, index):
+        self.view = index
+        self.expanded = self.zoom = False
+        self.search.value = self.search_text = ""
+        self.search.display = False
+        self.focused_key = None
+        self.filter_index = 0
+        if index == 4:
+            self.reload_records()
+        self.keys = []
+        self.layout_panels()
+        if index == 5:
+            self.home.query_one("#settings").focus()
+        else:
+            self.table.focus()
+
+    def on_data_table_row_highlighted(self, event):
+        if self.view != 5 and self.focused_key != self.selected():
+            self.render_detail()
+
+    def on_data_table_row_selected(self, event):
+        self.action_inspect()
+
+    def on_button_pressed(self, event):
+        key = event.button.id
+        if key.startswith("tab"):
+            self.action_view(int(key[-1]))
+            return
+        if self.view != 5:
+            self.table.focus()
+        actions = {
+            "accept": lambda: self.action_judge(True),
+            "reject": lambda: self.action_judge(False),
+            "detail": self.action_inspect,
+            "prev": lambda: self.action_candidate(-1),
+            "next": lambda: self.action_candidate(1),
+            "simple": self.action_simple,
+            "theme": self.action_themes,
+        }
+        actions[key]()
+
+    def action_find(self):
+        if self.view != 5:
+            if self.expanded:
+                self.action_inspect()
+            self.search.display = True
+            self.search.focus()
+
+    def on_input_changed(self, event):
+        query = normalize_title(event.value)
+        if query != self.search_text:
+            self.search_text = query
+            self.rebuild()
+
+    def on_input_submitted(self):
+        self.table.focus()
+
+    def action_back(self):
+        if self.expanded:
+            self.action_inspect()
+        elif self.search.display:
+            self.search.display = False
+            self.search.value = ""
+            self.table.focus()
+        elif self.zoom:
+            self.action_zoom()
+        else:
+            self.action_view(1)
+
+    def action_filter(self):
+        if self.view == 1:
+            self.filter_index = (self.filter_index + 1) % len(FILTERS)
+            self.rebuild()
+            self.table.focus()
+
+    def action_candidate(self, step):
+        key = self.selected()
+        if key and self.view in (1, 4):
+            n = len(
+                self.choices.get(key, [])
+                if self.view == 1
+                else self.history.detail(key).get("candidates", [])
+            )
+            if n:
+                if not self.inspector.display:
+                    self.action_inspect()
+                self.choice = (self.choice + step) % n
+                self.render_detail()
+                lines = self.content.content.plain.splitlines()
+                offset = next(
+                    (i for i, line in enumerate(lines) if line.startswith("CANDIDATOS ")), 0
+                )
+                self.inspector.scroll_to(y=offset, animate=False)
+                return
+        self.notify("No hay candidatos guardados en esta fila")
+
+    def action_width(self, delta):
+        self.panel_width = max(30, min(55, self.panel_width + delta))
+        self.layout_panels()
+
+    def action_zoom(self):
+        if self.view != 5:
+            self.expanded = False
+            self.zoom = not self.zoom
+            self.layout_panels()
+            self.table.focus()
+
+    def action_inspect(self):
+        if self.view != 5 and (self.selected() or self.expanded):
+            self.expanded = not self.expanded
+            self.layout_panels()
+            (self.inspector if self.expanded else self.table).focus()
+
+    def action_simple(self):
+        self.simple = not self.simple
+        self.layout_panels()
+        self.tick()
+
+    def action_themes(self):
+        themes = ["nocturno", "textual-light", "tokyo-night"]
+        self.theme = (
+            themes[(themes.index(self.theme) + 1) % len(themes)]
+            if self.theme in themes
+            else themes[0]
+        )
+        self.rebuild()
+        self.summary()
+
+    def action_guide(self):
+        self.push_screen(Dialog(HELP))
+
+    def action_reload(self):
+        if self.running:
+            self.notify("La biblioteca se actualiza al terminar el lote")
+            return
+        self.reload_records()
+        self.rebuild()
+        self.summary()
+
+    def action_pause(self):
+        if not self.running or self.closing:
+            self.notify("No hay un lote activo")
+            return
+        if self.sink.ready.is_set():
+            self.sink.ready.clear()
+            self.note("Pausa · terminando las canciones en curso")
+        else:
+            self.sink.ready.set()
+            self.note("Lote reanudado")
+        self.summary()
+
+    def action_listen(self):
+        key = self.selected()
+        _stop_player(self.player)
+        previous = self.playing
+        self.playing = self.player = None
+        if not key or self.view == 4 or previous == key:
+            return
+        row = self.item(key)[1]
+        path = Path(row.get("file_path") or "")
+        if path.is_file():
+            self.player = _play_clip(path.resolve(), self.args.review_clip_seconds)
+        if self.player:
+            self.playing = key
+            self.note("Reproduciendo · " + key[1])
+        else:
+            self.notify("Se necesita un archivo local reproducible y ffplay")
+        self.summary()
+
+    def action_judge(self, accepted):
+        key = self.selected()
+        if self.view != 2 or not key or self.running or self.args.dry_run:
+            self.notify("Abre Revisión tras finalizar el lote, fuera de una simulación")
+            return
+        cand = self.pending[key]
+        if not cand["path"]:
+            self.notify("No hay archivo local para confirmar")
+            return
+
+        def save(ok):
+            if not ok:
+                return
+            _stop_player(self.player)
+            self.playing = self.player = None
+            try:
+                feedback(self.args, self.config, cand, accepted)
+            except (OSError, ValueError) as exc:
+                self.notify(plain(exc), severity="error")
+                return
+            self.reload_records()
+            row = self.records[key]
+            self.history.save(
+                [
+                    (
+                        key,
+                        "Aceptación" if accepted else "Rechazo",
+                        {**row, "status": "verified" if accepted else "rejected"},
+                        [],
+                    )
+                ]
+            )
+            self.rebuild()
+            self.summary()
+            self.note(("Aceptada" if accepted else "Rechazada sin borrar") + " · " + key[1])
+
+        title = "Aceptar" if accepted else "Rechazar"
+        self.push_screen(
+            Dialog(
+                f"¿{title} esta grabación?\n\n{plain(key[0])} · {plain(key[1])}\n{plain(cand['entry'].get('source_title') or cand['path'].name)}\n\nSe guardará la decisión y se conservará el archivo.",
+                title,
+            ),
+            save,
+        )
+
+    def action_retry(self):
+        key = self.selected()
+        if (
+            self.view != 1
+            or not key
+            or self.running
+            or self.args.review
+            or self.args.verify
+            or self.queue[key].get("status") not in ("failed", "unmatched")
+        ):
+            self.notify("Selecciona una descarga o simulación fallida tras finalizar el lote")
+            return
+
+        def retry(ok):
+            if ok:
+                folder = self.args.output / sanitize_filename(key[0])
+                path = folder / f"{sanitize_filename(key[1])}.{self.args.format}"
+                if not self.args.dry_run and (
+                    path.exists() or path.with_name(path.name + path.suffix).exists()
+                ):
+                    self.notify(
+                        "Ya hay un archivo en el destino. Revisa la biblioteca.", severity="warning"
+                    )
+                    return
+                self.queue[key] = {}
+                self.choices.pop(key, None)
+                self.rebuild()
+                self.start_work({key[0]: [key[1]]}, True)
+
+        self.push_screen(
+            Dialog(
+                f"¿Reintentar {self.mode.lower()}?\n{plain(key[0])} · {plain(key[1])}", "Reintentar"
+            ),
+            retry,
+        )
+
+    def action_leave(self):
+        if self.screen is not self.home or self.closing:
+            return
+        if not self.running:
+            self.exit()
+            return
+
+        def stop(ok):
+            if ok:
+                if not self.running:
+                    self.exit()
+                    return
+                self.closing = True
+                self.sink.stop()
+                self.summary()
+
+        self.push_screen(
+            Dialog(
+                "¿Cerrar al terminar las canciones en curso?\nLas que siguen en cola quedarán pendientes.",
+                "Cerrar",
+            ),
+            stop,
+        )
+
+    async def action_quit(self):
+        self.action_leave()
+
+    def get_system_commands(self, screen):
+        for i, name in enumerate(VIEWS, 1):
+            yield SystemCommand(name, f"Abrir {name}", lambda i=i: self.action_view(i))
+        for title, cmd in [
+            ("Buscar en la tabla", self.action_find),
+            ("Ampliar el inspector", self.action_inspect),
+            ("Pausar o reanudar", self.action_pause),
+            ("Cambiar tema", self.action_themes),
+            ("Modo simple o avanzado", self.action_simple),
+            ("Reintentar", self.action_retry),
+            ("Escuchar", self.action_listen),
+            ("Ayuda", self.action_guide),
+            ("Salir", self.action_leave),
+        ]:
+            yield SystemCommand(title, "YTDL", cmd)

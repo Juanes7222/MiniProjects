@@ -288,7 +288,10 @@ def verify_library(
     seen_artists: set[str] = set()
     seen_artists_lock = threading.Lock()
 
-    def verify_with_artist_tracking(artist: str, song: str) -> DownloadResult:
+    def verify_with_artist_tracking(artist: str, song: str) -> DownloadResult | None:
+        admit = getattr(events, "admit_song", None)
+        if admit and not admit(artist, song):
+            return None
         with seen_artists_lock:
             if artist not in seen_artists:
                 seen_artists.add(artist)
@@ -320,6 +323,9 @@ def verify_library(
                     key = f"{artist}::{song}"
                     try:
                         result = future.result()
+                        if result is None:
+                            del results_map[(artist, song)]
+                            continue
                     except Exception as error:
                         result = _failed_result(
                             artist,
