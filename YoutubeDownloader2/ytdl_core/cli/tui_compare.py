@@ -48,10 +48,11 @@ def decisions(row):
         out.append("\n")
     comparison = row.get("comparison")
     if comparison:
-        out.append("Votación entre finalistas\n", "bold")
-        out.append("Posición original del modelo  " + plain(row.get("finalist") or "—") + "\n")
-        out.append("Votos  " + plain(", ".join(comparison.get("votes", []))) + "\n")
-        out.append("Resultado  " + plain(comparison.get("result")) + "\n")
+        out.append("Comparación de finalistas\n", "bold")
+        if comparison.get("votes"):
+            out.append("Posición original del modelo  " + plain(row.get("finalist") or "—") + "\n")
+            out.append("Votos  " + plain(", ".join(comparison["votes"])) + "\n")
+        out.append("Resultado  " + plain(reason_text(comparison.get("result") or "")) + "\n")
     return out
 
 

@@ -216,6 +216,7 @@ class Config:
     # --- Search fan-out and cache -------------------------------------------
     LANGUAGE_MODEL: str = ""
     AUDIO_MODELS: str = ""
+    COMPARE_FINALISTS: bool = False
     AUDIO_PYTHON: str = ""
     AUDIO_LANGUAGE: str = ""
     SELECTION_RANKER: dict = field(default_factory=dict)

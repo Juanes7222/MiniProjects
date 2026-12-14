@@ -255,6 +255,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=Path,
         help="Local faster-whisper model directory for explicit language preferences",
     )
+    p.add_argument(
+        "--compare-finalists",
+        action="store_true",
+        help="Compare two temporary YouTube clips with local Chromaprint on a close model decision",
+    )
     p.add_argument("--audio-models", type=Path, help="Local HDemucs and Whisper directory for pre-download checks")
     p.add_argument("--audio-python", type=Path, help="Isolated interpreter for --audio-models")
     p.add_argument("--audio-language", help="Default required vocal language, e.g. es (per-song rules take precedence)")

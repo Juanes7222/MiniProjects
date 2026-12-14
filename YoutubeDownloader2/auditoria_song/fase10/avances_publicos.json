@@ -1,0 +1,101 @@
+[
+  {
+    "number": 386,
+    "tracks": [
+      {
+        "trackId": 6925911,
+        "artistName": "Marcos Witt",
+        "trackName": "De Gloria en Gloria",
+        "collectionName": "Tú y Yo (En Vivo)",
+        "trackViewUrl": "https://music.apple.com/us/album/de-gloria-en-gloria/6925921?i=6925911&uo=4"
+      },
+      {
+        "trackId": 1129523313,
+        "artistName": "Marcos Witt",
+        "trackName": "De gloria en gloria",
+        "collectionName": "Tú y Yo (Versión Remasterizada)",
+        "trackViewUrl": "https://music.apple.com/us/album/de-gloria-en-gloria/1129522743?i=1129523313&uo=4"
+      }
+    ],
+    "report": {
+      "verdict": "match",
+      "fingerprint_distance": 0.02178,
+      "offset_seconds": 0.0,
+      "overlap_seconds": 27.36,
+      "coverage": 1.0,
+      "windows": [
+        0.02012,
+        0.02196,
+        0.02323
+      ],
+      "matching": 3
+    },
+    "strong_match": false
+  },
+  {
+    "number": 10006,
+    "tracks": [
+      {
+        "trackId": 1254193665,
+        "artistName": "Benjamin Rivera",
+        "trackName": "La Platica",
+        "collectionName": "Herencia",
+        "trackViewUrl": "https://music.apple.com/us/album/la-platica/1254193438?i=1254193665&uo=4"
+      },
+      {
+        "trackId": 1828077518,
+        "artistName": "Benjamin Rivera",
+        "trackName": "La Plática",
+        "collectionName": "Herencia",
+        "trackViewUrl": "https://music.apple.com/us/album/la-pl%C3%A1tica/1828077514?i=1828077518&uo=4"
+      }
+    ],
+    "report": {
+      "verdict": "different",
+      "fingerprint_distance": 0.43719,
+      "offset_seconds": -2.6,
+      "overlap_seconds": 24.76,
+      "coverage": 0.9091,
+      "windows": [
+        0.42282,
+        0.41558,
+        0.47295
+      ],
+      "matching": 0
+    },
+    "strong_match": false
+  },
+  {
+    "number": 10010,
+    "tracks": [
+      {
+        "trackId": 619381704,
+        "artistName": "José Luis Reyes",
+        "trackName": "Una Nueva Melodía",
+        "collectionName": "Alza Tus Ojos",
+        "trackViewUrl": "https://music.apple.com/us/album/una-nueva-melod%C3%ADa/619381470?i=619381704&uo=4"
+      },
+      {
+        "trackId": 647465377,
+        "artistName": "José Luis Reyes",
+        "trackName": "Una Nueva Melodía",
+        "collectionName": "Alza Tus Ojos (Pistas)",
+        "trackViewUrl": "https://music.apple.com/us/album/una-nueva-melod%C3%ADa/647465342?i=647465377&uo=4"
+      }
+    ],
+    "report": {
+      "verdict": "uncertain",
+      "fingerprint_distance": 0.1983,
+      "offset_seconds": 0.12,
+      "overlap_seconds": 27.24,
+      "coverage": 1.0,
+      "windows": [
+        0.19435,
+        0.25214,
+        0.14907
+      ],
+      "matching": 1
+    },
+    "strong_match": false
+  }
+]

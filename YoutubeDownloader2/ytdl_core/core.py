@@ -1778,13 +1778,20 @@ class MusicDownloader:
                 decision_best = None
                 decision_ranked = None
                 decision_error = None
+                decision_reference = mb_data
+                if self.config.COMPARE_FINALISTS and not rule.get("reference_audio"):
+                    from .finalist_audio import comparator
+
+                    decision_reference = dict(
+                        mb_data or {}, _compare_audio=comparator(self, result, stop_event)
+                    )
                 started = time.monotonic()
                 try:
                     decision_best, decision_ranked = self.decision_classifier.select(
                         artist,
                         song,
                         [entry for entry, _, _ in ranked],
-                        reference_metadata=mb_data,
+                        reference_metadata=decision_reference,
                         runs=self.decision_runs,
                     )
                     if self.config.ACCEPTANCE_CALIBRATION:

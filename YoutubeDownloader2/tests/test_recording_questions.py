@@ -1,4 +1,4 @@
-"""Evidence routing, abstention and position-independent comparison in contract v6."""
+"""Evidence routing, abstention and position-independent comparison in contract v7."""
 
 from unittest.mock import patch
 
@@ -58,7 +58,7 @@ def test_question_routing(case, extra):
     _, ranked, model = run(pool(case), responses)
     assert model.call_count == 1
     assert set(ranked[0][0]["_decision_questions"]) == {"song", "artist"} | extra
-    assert ranked[0][0]["_decision_contract"] == 6
+    assert ranked[0][0]["_decision_contract"] == 7
 
 
 def test_credits_outside_the_first_paragraph_are_retained():

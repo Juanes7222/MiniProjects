@@ -1,0 +1,132 @@
+[
+  {
+    "case": "reencoded",
+    "expected": "match",
+    "ms": 279.1,
+    "verdict": "match",
+    "fingerprint_distance": 0.00793,
+    "offset_seconds": 0.0,
+    "overlap_seconds": 87.29,
+    "coverage": 1.0,
+    "windows": [
+      0.00561,
+      0.00361,
+      0.00435,
+      0.00962,
+      0.01082,
+      0.0087,
+      0.01482,
+      0.00721,
+      0.00672
+    ],
+    "matching": 9
+  },
+  {
+    "case": "cut_19s",
+    "expected": "match",
+    "ms": 90.6,
+    "verdict": "match",
+    "fingerprint_distance": 0.06503,
+    "offset_seconds": -18.94,
+    "overlap_seconds": 87.29,
+    "coverage": 1.0,
+    "windows": [
+      0.0637,
+      0.0653,
+      0.0625,
+      0.0625,
+      0.07252,
+      0.06171,
+      0.0633,
+      0.0641,
+      0.06962
+    ],
+    "matching": 9
+  },
+  {
+    "case": "intro_12s",
+    "expected": "match",
+    "ms": 90.4,
+    "verdict": "match",
+    "fingerprint_distance": 0.01321,
+    "offset_seconds": 12.01,
+    "overlap_seconds": 75.28,
+    "coverage": 0.8624,
+    "windows": [
+      0.01192,
+      0.01275,
+      0.0111,
+      0.01357,
+      0.01521,
+      0.0148,
+      0.01316,
+      0.01316
+    ],
+    "matching": 8
+  },
+  {
+    "case": "different",
+    "expected": "different",
+    "ms": 190.4,
+    "verdict": "different",
+    "fingerprint_distance": 0.47986,
+    "offset_seconds": -32.07,
+    "overlap_seconds": 145.23,
+    "coverage": 0.8191,
+    "windows": [
+      0.52803,
+      0.48469,
+      0.46397,
+      0.43941,
+      0.50677,
+      0.50319,
+      0.49043,
+      0.46971,
+      0.46263,
+      0.4831,
+      0.44133,
+      0.48565
+    ],
+    "matching": 0
+  },
+  {
+    "case": "same_intro_only",
+    "expected": "different",
+    "ms": 84.3,
+    "verdict": "different",
+    "fingerprint_distance": 0.34007,
+    "offset_seconds": 0.0,
+    "overlap_seconds": 87.29,
+    "coverage": 1.0,
+    "windows": [
+      0.00561,
+      0.00321,
+      0.01978,
+      0.49119,
+      0.48718,
+      0.51582,
+      0.51723,
+      0.50521,
+      0.51503
+    ],
+    "matching": 3
+  },
+  {
+    "case": "short",
+    "expected": "insufficient",
+    "ms": 25.7,
+    "verdict": "insufficient",
+    "fingerprint_distance": null,
+    "windows": [],
+    "coverage": 0.0
+  },
+  {
+    "case": "silence",
+    "expected": "insufficient",
+    "ms": 68.9,
+    "verdict": "insufficient",
+    "fingerprint_distance": null,
+    "windows": [],
+    "coverage": 0.0
+  }
+]

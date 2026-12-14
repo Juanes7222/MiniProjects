@@ -53,6 +53,10 @@ REASONS = {
     "question_budget": "Se agotó el límite de preguntas",
     "finalists_inconsistent": "La comparación cambia al invertir los finalistas",
     "finalists_unknown": "El modelo no distingue entre las dos opciones",
+    "different_performances": "Las huellas de los finalistas corresponden a audios diferentes",
+    "audio_unresolved": "La comparación acústica no confirma la misma interpretación",
+    "fingerprint_match": "Coincidencia acústica de los dos finalistas",
+    "same_listing": "Misma edición según el catálogo, sin confirmación acústica",
     "finalists_neither": "El modelo descartó ambas opciones",
 }
 
@@ -187,6 +191,11 @@ def trace_selection(ranked, winner, threshold):
     trace["editions"] = winner.get("_edition_tags", [])
     if winner.get("_confirmed"):
         trace["basis"] = "selección humana"
+    elif (winner.get("_decision_comparison") or {}).get("result") in {
+        "fingerprint_match",
+        "same_listing",
+    }:
+        trace["basis"] = reason_text(winner["_decision_comparison"]["result"])
     elif winner.get("_decision_evaluated"):
         trace["basis"] = "evaluación del modelo"
     else:

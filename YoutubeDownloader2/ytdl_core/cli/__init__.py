@@ -165,6 +165,7 @@ def main() -> None:
         if getattr(args, "selection_ranker", None):
             from ..learned import load_ranker
             config.SELECTION_RANKER = load_ranker(args.selection_ranker)
+        config.COMPARE_FINALISTS = getattr(args, "compare_finalists", False)
         if getattr(args, "artist_index", None):
             from ..discography import load_index
             config.ARTIST_INDEX = load_index(args.artist_index)

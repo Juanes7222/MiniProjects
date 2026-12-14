@@ -5,14 +5,14 @@ from __future__ import annotations
 from statistics import mean
 
 from . import decision_questions as dq
-from .matching import norm, VERSION_WORDS
+from .matching import guest, norm, VERSION_WORDS
 from .question_evidence import inspect_metadata
 
-from .editions import prefer_original, same_recording
+from .editions import prefer_original, same_recording, unresolved
 
-VERSION = 6
+VERSION = 7
 PERFORMER = {
-    "requested": "Explicit performer credit for the requested artist.",
+    "requested": "Requested artist is the lead performer in the track credits or title.",
     "shared": "Explicit co-lead or equal duet partner.",
     "guest": "Only a featured guest on another artist's performance.",
     "author": "Only a composer, producer, publisher or songwriter.",
@@ -35,7 +35,7 @@ FORM = {
     "unknown": "Vocal performance or song count is unclear",
 }
 RELEASE = {
-    "original": "Original master or unchanged reissue",
+    "original": "Original performance or explicitly unchanged reissue of that performance",
     "remaster": "Same performance with remastered sound",
     "remix": "New mix or rearrangement",
     "rerecorded": "Different performance, including an explicit re-recording",
@@ -87,7 +87,7 @@ def questions_for(row, dialect, metadata):
         "artist": choice(
             dialect,
             credit,
-            "What role is explicitly credited to the requested artist? A channel name alone is insufficient.",
+            "Who sings this recording? Identify the requested artist's role from performer credits, roles and the byline. A distributor, channel or writer credit alone does not establish a vocalist.",
             PERFORMER,
         ),
     }
@@ -100,7 +100,7 @@ def questions_for(row, dialect, metadata):
         "reference_album": metadata.get("album"),
     }
     if (
-        row.get("_edition_risk")
+        row.get("_risk_before_release", row.get("_edition_risk"))
         or row.get("_language_hint")
         or metadata.get("language")
         or notes["language"]
@@ -131,7 +131,7 @@ def questions_for(row, dialect, metadata):
             dict(details, master_note=notes["release"]),
             "Does the note explicitly identify this upload as a remix? Ignore references to other uploads."
             if evidence["mix_hint"]
-            else "Does the release credit describe the same performance, a new mix or a new recording? Different dates alone are inconclusive.",
+            else "Which performance does this release contain? Use explicit credits for a new take, remaster or remix. A later date, compilation or different uploader alone is inconclusive.",
             {
                 "remix": "This recording is a remix, including a remix of a live performance.",
                 "original": "Unmixed original or remaster. The remix is denied or refers to another upload.",
@@ -190,7 +190,7 @@ def _judge(client, row, song, metadata, samples, runs):
     ):
         failed.append("unresolved_translation")
     if (
-        row.get("_edition_risk")
+        row.get("_risk_before_release", row.get("_edition_risk"))
         and not row.get("_required_recording")
         and dims.get("language.unknown", 0) >= 0.5
     ):
@@ -272,9 +272,60 @@ def _answers(client, state, questions, model, runs):
     return client._evaluate(state, questions, model)
 
 
-def _compare_finalists(client, state, judged, remaining, model, runs):
+def _same_listing(a, b):
+    """Two independently eligible entries for one catalogue issue, not audio proof."""
+    if any(
+        unresolved(row)
+        or not row.get("_artist_credit")
+        or row.get("_source") not in {"ytmusic_api", "ytmusic_album"}
+        or row.get("_title_similarity") != 1
+        or row.get("_credit_conflict")
+        or row.get("_review_reason")
+        or not row.get("_decision_approved")
+        for row in (a, b)
+    ):
+        return False
+    for key in ("recording_id", "album_id", "language", "year"):
+        if a.get(key) and b.get(key) and str(a[key]) != str(b[key]):
+            return False
+    return bool(
+        a.get("artist_ids")
+        and a["artist_ids"] == b.get("artist_ids")
+        and [norm(n) for n in a["artists"]] == [norm(n) for n in b["artists"]]
+        and a.get("_main_title")
+        and a["_main_title"] == b.get("_main_title")
+        and guest(a["title"]) == guest(b["title"])
+        and a.get("duration")
+        and a["duration"] == b.get("duration")
+        and norm(a.get("album") or "")
+        and norm(a["album"]) == norm(b.get("album") or "")
+        and set(a.get("_edition_tags", ())) == set(b.get("_edition_tags", ()))
+    )
+
+
+def _tie_result(pair, reason):
+    for row in pair:
+        comparison = row.setdefault("_decision_comparison", {"votes": []})
+        comparison["result"] = reason
+    # A release-specific catalogue entry carries the album's documented credits.
+    if pair[1].get("_source") == "ytmusic_album" and pair[0].get("_source") != "ytmusic_album":
+        pair[0], pair[1] = pair[1], pair[0]
+
+
+def _compare_finalists(client, state, judged, remaining, model, runs, audio=None):
     """Ask both orders together. Only a consistent majority can settle a close call."""
     finalists = judged[:2]
+    if audio:
+        verdict = audio(*finalists)
+        if verdict == "match":
+            _tie_result(finalists, "fingerprint_match")
+            judged[:2] = finalists
+            return None
+        if verdict in {"different", "uncertain", "insufficient", "cancelled"}:
+            reason = "different_performances" if verdict == "different" else "audio_unresolved"
+            for row in finalists:
+                row["_decision_comparison"] = {"votes": [], "result": reason}
+            return reason
     if remaining < 2:
         return "comparison_budget"
     fields = (
@@ -287,19 +338,30 @@ def _compare_finalists(client, state, judged, remaining, model, runs):
         "duration",
         "language",
     )
-    options = [str({k: row[k] for k in fields if row.get(k)}) for row in finalists]
+    options = []
+    for row in finalists:
+        info = {k: row[k] for k in fields if row.get(k)}
+        info["edition"] = row.get("_edition_tags", [])
+        notes = row["_question_evidence"]["notes"]
+        for key in ("artist", "release", "version"):
+            if notes[key]:
+                info[key + "_note"] = notes[key]
+        options.append(str(info))
     prompts = {}
     for index, qid in enumerate((dq.choice_id(), "reversed_match::choice")):
         prompts[qid] = {
             "type": client.dialect.choice,
             "instructions": (
-                "Which recording satisfies the explicit requirements for song, performer, "
-                "edition and language? Choose unknown when the evidence does not distinguish them."
+                "Compare A and B directly against the requested song and lead vocalist. "
+                "Respect the requested guests, language and edition. Prefer evidence of the "
+                "requested performance over a cover, new take or excerpt. Ignore order, "
+                "popularity and upload date. If both fit but the performances cannot be "
+                "distinguished, choose unknown."
             ),
             "criteria": {
                 "A": options[index],
                 "B": options[1 - index],
-                "equivalent": "Both are documented as the same requested performance",
+                "equivalent": "The same requested recording is explicitly documented for both",
                 "neither": "Both contradict the request",
                 "unknown": "Insufficient evidence",
             },
@@ -322,11 +384,55 @@ def _compare_finalists(client, state, judged, remaining, model, runs):
         judged[0], judged[1] = judged[1], judged[0]
     if decision in ("A", "B", "equivalent"):
         return None
+    # A single uncertain vote does not contradict the catalogue when both
+    # listings document the same issue and every directional vote favours
+    # the album track. Opposing votes or a "neither" are never resolved here.
+    album_votes = {
+        key
+        for key, r in zip(("A", "B"), finalists, strict=True)
+        if r.get("_source") == "ytmusic_album"
+    }
+    undecided = decision == "unknown" or (
+        len(album_votes) == 1 and set(votes) == album_votes | {"unknown"}
+    )
+    if undecided and _same_listing(*finalists):
+        _tie_result(finalists, "same_listing")
+        judged[:2] = finalists
+        return None
     return "finalists_" + decision
+
+
+def _resolve_release_pair(audio, judged, threshold):
+    """Clear only a mutual publication conflict, without overriding any other veto."""
+    if not audio or len(judged) < 2:
+        return
+    from .matching import media_id
+    from .finalist_audio import compatible
+
+    pair = judged[:2]
+    if any(r.get("_release_conflict") for r in judged[2:]):
+        return
+    if not compatible(*pair) or any(
+        row["_decision_failed_gates"] != ["conflicting_releases"]
+        or row["_decision_score"] < threshold
+        or row.get("_conflict_with") != media_id(pair[1 - i])
+        for i, row in enumerate(pair)
+    ):
+        return
+    if audio(*pair) != "match":
+        return
+    for row in pair:
+        row["_release_conflict"] = row["_edition_risk"] = False
+        row["_decision_failed_gates"] = []
+        row["_decision_approved"] = row["_decision_eligible"] = True
+        row["_composite_score"] = round(row["_decision_score"] * 100)
+    _tie_result(pair, "fingerprint_match")
+    judged[:2] = pair
 
 
 def select_recording(client, artist, song, candidates, reference, runs):
     metadata = {**(reference or {}), "artist": artist}
+    audio = metadata.pop("_compare_audio", None)
     state = dq.target_state(artist, song, metadata)
     if metadata.get("language"):
         state["target"]["language"] = metadata["language"]
@@ -378,6 +484,7 @@ def select_recording(client, artist, song, candidates, reference, runs):
         ),
         reverse=True,
     )
+    _resolve_release_pair(audio, judged, client.threshold)
     if (
         len(judged) > 1
         and judged[1]["_decision_approved"]
@@ -397,12 +504,13 @@ def select_recording(client, artist, song, candidates, reference, runs):
     elif (
         len(judged) > 1
         and judged[1]["_decision_approved"]
+        and not judged[0].get("_decision_comparison")
         and not same_recording(judged[0], judged[1])
         and not prefer_original(judged[0], judged[1])
         and abs(judged[0]["_decision_ranking_score"] - judged[1]["_decision_ranking_score"]) < 0.05
     ):
         reason = _compare_finalists(
-            client, state, judged, client.max_questions - len(questions), model, runs
+            client, state, judged, client.max_questions - len(questions), model, runs, audio
         )
     if reason:
         for row in judged:

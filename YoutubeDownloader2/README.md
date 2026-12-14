@@ -58,6 +58,11 @@ Press `H` in the A/B panel to compare audio fingerprints. See
 [audio matching and performance](FASE7.md) for reference recordings,
 resource limits, Kev's low-memory mode and historical metrics.
 
+With Decider or Kev, add `--compare-finalists` to compare two closely matched
+publications using local Chromaprint fingerprints. This option is off by
+default because it can fetch two temporary YouTube clips. See the
+[phase 10 evaluation](auditoria_song/fase10/INFORME.md) for results and limits.
+
 Use `ytdl --file song.json --tui --skip-existing` to start a download batch.
 Press `?` for shortcuts or `Ctrl+P` for commands. The standard CLI remains
 the default. Use `--quiet` for unattended runs.

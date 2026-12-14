@@ -1,0 +1,137 @@
+{
+  "provider": "kev",
+  "results": [
+    {
+      "case": "reencoded",
+      "verdict": "match",
+      "compared": [
+        [
+          "first",
+          "second"
+        ]
+      ],
+      "selected": "first",
+      "gates": [],
+      "comparison": {
+        "votes": [],
+        "result": "fingerprint_match"
+      }
+    },
+    {
+      "case": "cut_19s",
+      "verdict": "match",
+      "compared": [
+        [
+          "first",
+          "second"
+        ]
+      ],
+      "selected": "first",
+      "gates": [],
+      "comparison": {
+        "votes": [],
+        "result": "fingerprint_match"
+      }
+    },
+    {
+      "case": "intro_12s",
+      "verdict": "match",
+      "compared": [
+        [
+          "first",
+          "second"
+        ]
+      ],
+      "selected": "first",
+      "gates": [],
+      "comparison": {
+        "votes": [],
+        "result": "fingerprint_match"
+      }
+    },
+    {
+      "case": "different",
+      "verdict": "different",
+      "compared": [
+        [
+          "first",
+          "second"
+        ]
+      ],
+      "selected": null,
+      "gates": [
+        "different_performances"
+      ],
+      "comparison": {
+        "votes": [],
+        "result": "different_performances"
+      }
+    },
+    {
+      "case": "same_intro_only",
+      "verdict": "different",
+      "compared": [
+        [
+          "first",
+          "second"
+        ]
+      ],
+      "selected": null,
+      "gates": [
+        "different_performances"
+      ],
+      "comparison": {
+        "votes": [],
+        "result": "different_performances"
+      }
+    },
+    {
+      "case": "short",
+      "verdict": "insufficient",
+      "compared": [
+        [
+          "first",
+          "second"
+        ]
+      ],
+      "selected": null,
+      "gates": [
+        "audio_unresolved"
+      ],
+      "comparison": {
+        "votes": [],
+        "result": "audio_unresolved"
+      }
+    },
+    {
+      "case": "silence",
+      "verdict": "insufficient",
+      "compared": [
+        [
+          "first",
+          "second"
+        ]
+      ],
+      "selected": null,
+      "gates": [
+        "audio_unresolved"
+      ],
+      "comparison": {
+        "votes": [],
+        "result": "audio_unresolved"
+      }
+    }
+  ],
+  "transport": {
+    "requests": 7,
+    "questions_sent": 14,
+    "questions_saved": 14,
+    "cache_hits": 0,
+    "joined": 0,
+    "tokens": 2891,
+    "total_latency_ms": 1935.6,
+    "mean_latency_ms": 276.5,
+    "max_latency_ms": 289.2,
+    "max_in_flight": 1
+  }
+}
