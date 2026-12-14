@@ -16,6 +16,7 @@ question set cannot be compared against a threshold tuned under another.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from typing import Any
@@ -25,6 +26,7 @@ import requests
 from . import decision_questions as dq
 from .jev import JevClassifier, JevEvaluationError
 from .ratelimit import full_jitter_backoff
+from .reuse import SessionMemo
 
 
 class SystemOneDecision:
@@ -133,6 +135,9 @@ class SystemOneClassifier(JevClassifier):
         self.telemetry_lock = threading.Lock()
         self.request_count = 0
         self.batch_count = 0
+        self.memo = SessionMemo()
+        self.reuse_enabled = True
+        self.questions_sent = self.questions_saved = 0
         self.token_count = 0
         self.latency_total_ms = 0.0
         self.latency_max_ms = 0.0
@@ -180,6 +185,10 @@ class SystemOneClassifier(JevClassifier):
             count = self.request_count
             return {
                 "requests": count,
+                "questions_sent": self.questions_sent,
+                "questions_saved": self.questions_saved,
+                "cache_hits": self.memo.hits,
+                "joined": self.memo.joined,
                 "tokens": self.token_count,
                 "total_latency_ms": round(self.latency_total_ms, 1),
                 "mean_latency_ms": round(self.latency_total_ms / count, 1) if count else 0.0,
@@ -190,6 +199,46 @@ class SystemOneClassifier(JevClassifier):
     def _request_model(self) -> str | None:
         """The name to put in the request body, or None to omit the field."""
         return self.model
+
+    def recording_batch(self, state, questions, model, runs):
+        """Share identical typed questions only within the exact same target state."""
+        from .recording import _distribution
+
+        if runs != 1:
+            # Stability estimates require independent runs.
+            answers = self._evaluate(state, questions, model)
+            with self.telemetry_lock:
+                self.questions_sent += len(questions)
+            return answers
+        packed = {}
+        aliases = {}
+        seen = {}
+        for qid, prompt in questions.items():
+            encoded = json.dumps(prompt, ensure_ascii=False)
+            alias = seen.setdefault(encoded, qid)
+            aliases[qid] = alias
+            packed[alias] = prompt
+
+        def send():
+            answers = self._evaluate(state, packed, model)
+            for qid, prompt in packed.items():
+                if set(prompt["criteria"]) == {"true", "false"}:
+                    self._probability(answers.get(qid), qid)
+                else:
+                    _distribution(self, answers.get(qid), qid, prompt["criteria"])
+            with self.telemetry_lock:
+                self.questions_sent += len(packed)
+                self.questions_saved += len(questions) - len(packed)
+            return {qid: answers[qid] for qid in packed}
+
+        if self.reuse_enabled:
+            key = json.dumps(
+                [self.url, model or self._request_model(), state, packed], ensure_ascii=False
+            )
+            answers = self.memo.run(key, send)
+        else:
+            answers = send()
+        return {qid: answers[alias] for qid, alias in aliases.items()}
 
     def _evaluate(
         self, state: dict[str, Any], questions: dict[str, Any], model: str | None = None
@@ -273,22 +322,16 @@ class SystemOneClassifier(JevClassifier):
                 break
             if status in (401, 403):
                 hint = f"; check {self.auth_env}" if self.auth_env else ""
-                raise JevEvaluationError(
-                    f"{self.provider_name} authentication failed{hint}"
-                )
+                raise JevEvaluationError(f"{self.provider_name} authentication failed{hint}")
             if status == 404:
-                raise JevEvaluationError(
-                    f"{self.provider_name} endpoint or model was not found"
-                )
+                raise JevEvaluationError(f"{self.provider_name} endpoint or model was not found")
             if status == 413:
                 raise JevEvaluationError(
                     f"{self.provider_name} rejected the request as too large; lower "
                     f"--decision-questions"
                 )
             if status == 422:
-                raise JevEvaluationError(
-                    f"{self.provider_name} rejected the evaluation request"
-                )
+                raise JevEvaluationError(f"{self.provider_name} rejected the evaluation request")
             if status == 429 or status >= 500:
                 if attempt < self.max_attempts - 1:
                     time.sleep(full_jitter_backoff(attempt + 1, base=0.5, cap=5.0))
@@ -306,9 +349,7 @@ class SystemOneClassifier(JevClassifier):
         try:
             data = response.json()
         except ValueError as exc:
-            raise JevEvaluationError(
-                f"{self.provider_name} server returned invalid JSON"
-            ) from exc
+            raise JevEvaluationError(f"{self.provider_name} server returned invalid JSON") from exc
         answers = data.get("answers") if isinstance(data, dict) else None
         if not isinstance(answers, dict):
             raise JevEvaluationError(f"{self.provider_name} server returned no answers")

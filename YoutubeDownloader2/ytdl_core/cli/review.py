@@ -75,15 +75,20 @@ def _build_candidates(
     only_suspects: bool,
     *,
     migrate: bool = True,
+    audit: dict | None = None,
 ) -> list[dict]:
     """Include unresolved searches and conflicts, even after a fingerprint hit."""
     scope = {f"{a}::{s}" for a, lst in songs.items() for s in (lst or [])}
     candidates: list[dict] = []
     for key, entry in state.get("downloads", {}).items():
-        if scope and key not in scope:
+        if "::" not in key or (scope and key not in scope):
             continue
-        if (entry.get("fingerprint_verified") or entry.get("human_verified")) and not entry.get(
-            "decision_needs_review"
+        finding = (audit or {}).get(key, {})
+        flagged = bool(finding.get("codes"))
+        if (
+            (entry.get("fingerprint_verified") or entry.get("human_verified"))
+            and not entry.get("decision_needs_review")
+            and not flagged
         ):
             continue
         fp = entry.get("file_path")
@@ -91,13 +96,15 @@ def _build_candidates(
         if path and migrate:
             path = migrate_legacy_audio_path(path)
         if not path or not path.is_file():
-            if not entry.get("decision_needs_review"):
+            if not entry.get("decision_needs_review") and not flagged:
                 continue
             path = None
-        else:
+        elif migrate:
             entry["file_path"] = str(path)
         suspect = bool(
-            entry.get("decision_needs_review") or entry.get("fingerprint_confidence", 0) > 0
+            flagged
+            or entry.get("decision_needs_review")
+            or (entry.get("fingerprint_confidence") or 0) > 0
         )
         if only_suspects and not suspect:
             continue
@@ -110,6 +117,7 @@ def _build_candidates(
                 "entry": entry,
                 "path": path,
                 "suspect": suspect,
+                "audit": finding,
             }
         )
     candidates.sort(key=lambda c: (not c["suspect"], c["key"]))
@@ -210,6 +218,8 @@ def _save_feedback(config, cand, accepted):
         record.setdefault("feedback_channels", {})[code] = channel_id
     if not accepted and record.get("youtube_id") == media_id(row):
         record.pop("youtube_id")
+    if accepted and cand.get("pin_youtube"):
+        record["youtube_id"] = media_id(row)
     event = {
         "event": "feedback",
         "time": datetime.now(timezone.utc).isoformat(),
@@ -335,7 +345,16 @@ def run_interactive_review(
 ) -> None:
     output_dir = Path(output_dir)
     state = load_state(output_dir, dl.config.STATE_FILE)
-    candidates = _build_candidates(state, output_dir, fmt, songs, only_suspects)
+    from ..library_audit import audit_entries
+
+    candidates = _build_candidates(
+        state,
+        output_dir,
+        fmt,
+        songs,
+        only_suspects,
+        audit=audit_entries(state, dl.config.SELECTION_RULES) if active else None,
+    )
     if active:
         from ..active_review import prioritize
         candidates = prioritize(candidates, dl.config.SELECTION_RULES)
@@ -476,7 +495,14 @@ def run_interactive_review(
             _render(console, cand, i, len(candidates), stats, last_action, first)
             _redownload(dl, cand["artist"], cand["song"], output_dir, fmt, quality)
             state = load_state(output_dir, dl.config.STATE_FILE)
-            refreshed = _build_candidates(state, output_dir, fmt, songs, only_suspects)
+            refreshed = _build_candidates(
+                state,
+                output_dir,
+                fmt,
+                songs,
+                only_suspects,
+                audit=audit_entries(state, dl.config.SELECTION_RULES) if active else None,
+            )
             if active:
                 refreshed = prioritize(refreshed, dl.config.SELECTION_RULES)
             try:

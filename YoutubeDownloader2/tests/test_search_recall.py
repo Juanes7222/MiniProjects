@@ -182,19 +182,23 @@ class TestSourceOrchestration:
             assert channel.call_count == 0
 
     def test_canonical_title_reaches_the_youtube_queries(self) -> None:
-        captured: dict = {}
+        rounds = []
 
         def fake_variants(artist, song, source, opts, queries=None):
-            captured["queries"] = queries
+            rounds.append(queries)
             return []
 
         with (
             patch("ytdl_core.search.search_ytmusic_official", return_value=[]),
             patch("ytdl_core.search.search_with_variants", side_effect=fake_variants),
         ):
-            search_all_sources("A", "S", ["youtube"], {}, mb_data={"title": "Canonical"})
+            search_all_sources(
+                "A", "S", ["youtube"], {}, mb_data={"title": "Canonical"}, cache=False
+            )
 
-        assert "A Canonical" in captured["queries"]
+        assert "A Canonical" in rounds[0]
+        assert len(rounds) == 2
+        assert set(rounds[0]).isdisjoint(rounds[1])
 
 
 # ===================================================================

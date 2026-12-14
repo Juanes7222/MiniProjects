@@ -121,9 +121,10 @@ class Config:
     DEFAULT_DELAY_MAX: float = 0.0
     DEFAULT_FUZZY_THRESHOLD: int = 65
     DEFAULT_SOURCES: list[str] = field(default_factory=lambda: ["youtube", "soundcloud"])
-    YOUTUBE_PLAYER_CLIENTS: list[str] = field(
-        default_factory=lambda: ["android", "mweb", "web_embedded"]
-    )
+    # Let yt-dlp choose supported clients unless explicitly configured.
+    YOUTUBE_PLAYER_CLIENTS: list[str] = field(default_factory=list)
+    ADAPT_WORKERS: bool = True
+    PERFORMANCE_HISTORY: bool = True
     SUPPORTED_FORMATS: list[str] = field(default_factory=lambda: ["mp3", "m4a", "opus", "mp4"])
     # MusicBrainz requires a User-Agent identifying the app and its version, and
     # it is used in two shapes: the library's own (name, version) pair and the
@@ -247,17 +248,7 @@ class Config:
     YTDLP_DOWNLOAD_RETRIES: int = 4
     YTDLP_RETRY_SLEEP: str = "http:exp=1:8"
     SOCKET_TIMEOUT: int = 30
-    # Fragment concurrency for DASH audio. **Currently inert in this
-    # configuration**, which is worth knowing before anyone tunes it: with
-    # YOUTUBE_PLAYER_CLIENTS = android/mweb/web_embedded, yt-dlp is offered
-    # audio as a single progressive HTTPS file (measured: format 251, webm/opus,
-    # protocol https, no fragments), so there is nothing to fetch concurrently.
-    # It starts to matter if the format ever arrives as DASH segments or HLS --
-    # a different player client, or a live stream.
-    #
-    # Kept because it costs nothing when unused and is the first thing to reach
-    # for if fragments do appear; it is not a speed-up as configured, and a
-    # measurement that claimed otherwise would have been wrong.
+    # Only affects segmented streams (DASH/HLS).
     FRAGMENT_CONCURRENCY: int = 4
     # Hand the transfer to aria2c when the binary is available.
     #

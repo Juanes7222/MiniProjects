@@ -63,7 +63,11 @@ def test_search_with_variants_fetches_every_query_before_capping() -> None:
         [{"id": f"{query}-{index}", "title": str(index), "duration": 200} for index in range(2)]
         for query in range(3)
     ]
-    with patch("ytdl_core.search.search_source", side_effect=source_results) as search:
+    # Thread scheduling can change the order in which workers enter the mock.
+    # Associate each response with its query so we test the coordinator's order.
+    queries = build_query_variants("Artist", "Song", "youtube")
+    by_query = dict(zip(queries, source_results, strict=True))
+    with patch("ytdl_core.search.search_source", side_effect=lambda q, *_: by_query[q]) as search:
         results = search_with_variants(
             "Artist",
             "Song",
@@ -80,6 +84,7 @@ def test_search_with_variants_fetches_every_query_before_capping() -> None:
         "2-1",
     ]
     assert search.call_count == 3
+    assert {call.args[0] for call in search.call_args_list} == set(queries)
 
 
 def test_search_with_variants_raises_per_query_floor() -> None:

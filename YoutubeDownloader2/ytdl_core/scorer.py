@@ -22,7 +22,7 @@ from .config import (
     DEFAULT_SOFT_TERMS,
     Config,
 )
-from .editions import assess_editions, unresolved
+from .editions import assess_editions, edition_conflict, edition_tags, unresolved
 from .learned import predict
 from .matching import evidence, media_id, platform, rule_key, title_weights
 from .utils import (
@@ -335,6 +335,7 @@ def rank_results(
     titles = config.ARTIST_INDEX.get(key, {}).get("titles") or config.ARTIST_REPERTOIRE.get(key)
     weights = title_weights(valid, artist, titles)
     rule = config.SELECTION_RULES.get(rule_key(artist, song), {})
+    remaster_requested = "remaster" in edition_tags(song, rule.get("album"))
     for raw in valid:
         entry = dict(raw)
         entry["_reference_duration"] = mb_duration_seconds
@@ -343,6 +344,9 @@ def rank_results(
             "_required_recording",
             "_review_reason",
             "_release_conflict",
+            "_conflict_with",
+            "_competition",
+            "_fp_risk",
             "_language_hint",
             "_edition_risk",
         ):
@@ -357,6 +361,8 @@ def rank_results(
             context=context,
         )
         conflict = evidence(entry, artist, song, weights, rule)
+        version_issue = edition_conflict(entry, song, rule)
+        conflict = conflict or version_issue
         if entry.get("_confirmed"):
             score, breakdown = 500, {"confirmed_recording": 500}
         elif conflict:
@@ -380,9 +386,8 @@ def rank_results(
                 breakdown["query_consensus"] = min(
                     10, round(entry["_rrf"] * config.SEARCH_RRF_K * 4)
                 )
-            if "remaster" in normalize_title(
-                entry.get("album") or ""
-            ) and "remaster" not in normalize_title(song + " " + rule.get("album", "")):
+            if "remaster" in entry["_edition_tags"] and not remaster_requested:
+                breakdown.pop("remaster_penalty", None)
                 breakdown["alternate_master"] = -25
             score = sum(breakdown.values())
         entry["_candidate_edition_risk"] = bool(entry.get("_edition_risk"))

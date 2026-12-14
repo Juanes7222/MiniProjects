@@ -1,0 +1,732 @@
+{
+  "manifest_sha256": "6cb4a8bba43d426fbedda85cbb60b28898cd38002b6ae59c9a907f1921bc88e9",
+  "requests": 205,
+  "runs": [
+    {
+      "provider": "heuristic",
+      "controls": 194,
+      "correct": 98,
+      "album_positive": 87,
+      "album_correct": 87,
+      "album_negative": 87,
+      "album_false_accepts": 87,
+      "questions_controls": 0,
+      "reversed": 15,
+      "order_changes": 0,
+      "captures": 11,
+      "captures_labelled": 1,
+      "captures_for_review": 8,
+      "questions_captures": 0,
+      "capture_choices": [
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Cuán Grande",
+          "selected": null,
+          "expected": null,
+          "candidates": 48,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Solo Dios",
+          "selected": null,
+          "expected": null,
+          "candidates": 49,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Mi Esperanza",
+          "selected": null,
+          "expected": null,
+          "candidates": 48,
+          "eligible": 0,
+          "previous_filter": "alias_only"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Alza Tu Voz",
+          "selected": null,
+          "expected": null,
+          "candidates": 46,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "El Shaddai",
+          "selected": null,
+          "expected": null,
+          "candidates": 44,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "Fuego",
+          "selected": null,
+          "expected": null,
+          "candidates": 37,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "Mi Todo Eres Tú",
+          "selected": null,
+          "expected": null,
+          "candidates": 54,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Los Hijos Del Rey",
+          "song": "Oh Fuego Ven",
+          "selected": "_l31mefbaYs",
+          "expected": null,
+          "candidates": 45,
+          "eligible": 1,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Los Hijos Del Rey",
+          "song": "Vámonos Hermanos",
+          "selected": null,
+          "expected": null,
+          "candidates": 47,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Marcos Witt",
+          "song": "De Gloria En Gloria",
+          "selected": "E_ryat31qT8",
+          "expected": [
+            "E_ryat31qT8",
+            "4iUEq3VOHos"
+          ],
+          "candidates": 33,
+          "eligible": 6,
+          "previous_filter": "alias_only"
+        },
+        {
+          "artist": "Marcos Witt",
+          "song": "Majestuoso Poderoso",
+          "selected": "JNsrGoMZLq4",
+          "expected": null,
+          "candidates": 32,
+          "eligible": 6,
+          "previous_filter": "weak_title"
+        }
+      ],
+      "report": "phase6-baseline.json"
+    },
+    {
+      "provider": "heuristic",
+      "controls": 194,
+      "correct": 185,
+      "album_positive": 87,
+      "album_correct": 87,
+      "album_negative": 87,
+      "album_false_accepts": 0,
+      "questions_controls": 0,
+      "reversed": 15,
+      "order_changes": 0,
+      "captures": 11,
+      "captures_labelled": 1,
+      "captures_for_review": 8,
+      "questions_captures": 0,
+      "capture_choices": [
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Cuán Grande",
+          "selected": null,
+          "expected": null,
+          "candidates": 48,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Solo Dios",
+          "selected": null,
+          "expected": null,
+          "candidates": 49,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Mi Esperanza",
+          "selected": null,
+          "expected": null,
+          "candidates": 48,
+          "eligible": 0,
+          "previous_filter": "alias_only"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Alza Tu Voz",
+          "selected": null,
+          "expected": null,
+          "candidates": 46,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "El Shaddai",
+          "selected": null,
+          "expected": null,
+          "candidates": 44,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "Fuego",
+          "selected": null,
+          "expected": null,
+          "candidates": 37,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "Mi Todo Eres Tú",
+          "selected": null,
+          "expected": null,
+          "candidates": 54,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Los Hijos Del Rey",
+          "song": "Oh Fuego Ven",
+          "selected": "_l31mefbaYs",
+          "expected": null,
+          "candidates": 45,
+          "eligible": 1,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Los Hijos Del Rey",
+          "song": "Vámonos Hermanos",
+          "selected": null,
+          "expected": null,
+          "candidates": 47,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Marcos Witt",
+          "song": "De Gloria En Gloria",
+          "selected": "E_ryat31qT8",
+          "expected": [
+            "E_ryat31qT8",
+            "4iUEq3VOHos"
+          ],
+          "candidates": 33,
+          "eligible": 6,
+          "previous_filter": "alias_only"
+        },
+        {
+          "artist": "Marcos Witt",
+          "song": "Majestuoso Poderoso",
+          "selected": "JNsrGoMZLq4",
+          "expected": null,
+          "candidates": 32,
+          "eligible": 6,
+          "previous_filter": "weak_title"
+        }
+      ],
+      "report": "phase6-heuristic.json"
+    },
+    {
+      "provider": "decider",
+      "controls": 194,
+      "correct": 110,
+      "album_positive": 87,
+      "album_correct": 87,
+      "album_negative": 87,
+      "album_false_accepts": 84,
+      "questions_controls": 437,
+      "reversed": 15,
+      "order_changes": 0,
+      "captures": 11,
+      "captures_labelled": 1,
+      "captures_for_review": 9,
+      "questions_captures": 34,
+      "capture_choices": [
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Cuán Grande",
+          "selected": null,
+          "expected": null,
+          "candidates": 48,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Solo Dios",
+          "selected": null,
+          "expected": null,
+          "candidates": 49,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Mi Esperanza",
+          "selected": null,
+          "expected": null,
+          "candidates": 48,
+          "eligible": 0,
+          "previous_filter": "alias_only"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Alza Tu Voz",
+          "selected": null,
+          "expected": null,
+          "candidates": 46,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "El Shaddai",
+          "selected": null,
+          "expected": null,
+          "candidates": 44,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "Fuego",
+          "selected": null,
+          "expected": null,
+          "candidates": 37,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "Mi Todo Eres Tú",
+          "selected": null,
+          "expected": null,
+          "candidates": 54,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Los Hijos Del Rey",
+          "song": "Oh Fuego Ven",
+          "selected": null,
+          "expected": null,
+          "candidates": 45,
+          "eligible": 1,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Los Hijos Del Rey",
+          "song": "Vámonos Hermanos",
+          "selected": null,
+          "expected": null,
+          "candidates": 47,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Marcos Witt",
+          "song": "De Gloria En Gloria",
+          "selected": "E_ryat31qT8",
+          "expected": [
+            "E_ryat31qT8",
+            "4iUEq3VOHos"
+          ],
+          "candidates": 33,
+          "eligible": 6,
+          "previous_filter": "alias_only"
+        },
+        {
+          "artist": "Marcos Witt",
+          "song": "Majestuoso Poderoso",
+          "selected": "JNsrGoMZLq4",
+          "expected": null,
+          "candidates": 32,
+          "eligible": 6,
+          "previous_filter": "weak_title"
+        }
+      ],
+      "report": "phase3-decider.json"
+    },
+    {
+      "provider": "decider",
+      "controls": 194,
+      "correct": 194,
+      "album_positive": 87,
+      "album_correct": 87,
+      "album_negative": 87,
+      "album_false_accepts": 0,
+      "questions_controls": 254,
+      "reversed": 15,
+      "order_changes": 0,
+      "captures": 11,
+      "captures_labelled": 1,
+      "captures_for_review": 9,
+      "questions_captures": 34,
+      "capture_choices": [
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Cuán Grande",
+          "selected": null,
+          "expected": null,
+          "candidates": 48,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Solo Dios",
+          "selected": null,
+          "expected": null,
+          "candidates": 49,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Mi Esperanza",
+          "selected": null,
+          "expected": null,
+          "candidates": 48,
+          "eligible": 0,
+          "previous_filter": "alias_only"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Alza Tu Voz",
+          "selected": null,
+          "expected": null,
+          "candidates": 46,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "El Shaddai",
+          "selected": null,
+          "expected": null,
+          "candidates": 44,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "Fuego",
+          "selected": null,
+          "expected": null,
+          "candidates": 37,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "Mi Todo Eres Tú",
+          "selected": null,
+          "expected": null,
+          "candidates": 54,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Los Hijos Del Rey",
+          "song": "Oh Fuego Ven",
+          "selected": null,
+          "expected": null,
+          "candidates": 45,
+          "eligible": 1,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Los Hijos Del Rey",
+          "song": "Vámonos Hermanos",
+          "selected": null,
+          "expected": null,
+          "candidates": 47,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Marcos Witt",
+          "song": "De Gloria En Gloria",
+          "selected": "E_ryat31qT8",
+          "expected": [
+            "E_ryat31qT8",
+            "4iUEq3VOHos"
+          ],
+          "candidates": 33,
+          "eligible": 6,
+          "previous_filter": "alias_only"
+        },
+        {
+          "artist": "Marcos Witt",
+          "song": "Majestuoso Poderoso",
+          "selected": "JNsrGoMZLq4",
+          "expected": null,
+          "candidates": 32,
+          "eligible": 6,
+          "previous_filter": "weak_title"
+        }
+      ],
+      "report": "phase6-decider.json"
+    },
+    {
+      "provider": "kev",
+      "controls": 194,
+      "correct": 107,
+      "album_positive": 87,
+      "album_correct": 87,
+      "album_negative": 87,
+      "album_false_accepts": 87,
+      "questions_controls": 437,
+      "reversed": 15,
+      "order_changes": 0,
+      "captures": 11,
+      "captures_labelled": 1,
+      "captures_for_review": 9,
+      "questions_captures": 34,
+      "capture_choices": [
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Cuán Grande",
+          "selected": null,
+          "expected": null,
+          "candidates": 48,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Solo Dios",
+          "selected": null,
+          "expected": null,
+          "candidates": 49,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Mi Esperanza",
+          "selected": null,
+          "expected": null,
+          "candidates": 48,
+          "eligible": 0,
+          "previous_filter": "alias_only"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Alza Tu Voz",
+          "selected": null,
+          "expected": null,
+          "candidates": 46,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "El Shaddai",
+          "selected": null,
+          "expected": null,
+          "candidates": 44,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "Fuego",
+          "selected": null,
+          "expected": null,
+          "candidates": 37,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "Mi Todo Eres Tú",
+          "selected": null,
+          "expected": null,
+          "candidates": 54,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Los Hijos Del Rey",
+          "song": "Oh Fuego Ven",
+          "selected": null,
+          "expected": null,
+          "candidates": 45,
+          "eligible": 1,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Los Hijos Del Rey",
+          "song": "Vámonos Hermanos",
+          "selected": null,
+          "expected": null,
+          "candidates": 47,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Marcos Witt",
+          "song": "De Gloria En Gloria",
+          "selected": "E_ryat31qT8",
+          "expected": [
+            "E_ryat31qT8",
+            "4iUEq3VOHos"
+          ],
+          "candidates": 33,
+          "eligible": 6,
+          "previous_filter": "alias_only"
+        },
+        {
+          "artist": "Marcos Witt",
+          "song": "Majestuoso Poderoso",
+          "selected": "JNsrGoMZLq4",
+          "expected": null,
+          "candidates": 32,
+          "eligible": 6,
+          "previous_filter": "weak_title"
+        }
+      ],
+      "report": "phase3-kev.json"
+    },
+    {
+      "provider": "kev",
+      "controls": 194,
+      "correct": 194,
+      "album_positive": 87,
+      "album_correct": 87,
+      "album_negative": 87,
+      "album_false_accepts": 0,
+      "questions_controls": 254,
+      "reversed": 15,
+      "order_changes": 0,
+      "captures": 11,
+      "captures_labelled": 1,
+      "captures_for_review": 9,
+      "questions_captures": 34,
+      "capture_choices": [
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Cuán Grande",
+          "selected": null,
+          "expected": null,
+          "candidates": 48,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Solo Dios",
+          "selected": null,
+          "expected": null,
+          "candidates": 49,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Mi Esperanza",
+          "selected": null,
+          "expected": null,
+          "candidates": 48,
+          "eligible": 0,
+          "previous_filter": "alias_only"
+        },
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Alza Tu Voz",
+          "selected": null,
+          "expected": null,
+          "candidates": 46,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "El Shaddai",
+          "selected": null,
+          "expected": null,
+          "candidates": 44,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "Fuego",
+          "selected": null,
+          "expected": null,
+          "candidates": 37,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Juan Carlos Alvarado",
+          "song": "Mi Todo Eres Tú",
+          "selected": null,
+          "expected": null,
+          "candidates": 54,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Los Hijos Del Rey",
+          "song": "Oh Fuego Ven",
+          "selected": null,
+          "expected": null,
+          "candidates": 45,
+          "eligible": 1,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Los Hijos Del Rey",
+          "song": "Vámonos Hermanos",
+          "selected": null,
+          "expected": null,
+          "candidates": 47,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Marcos Witt",
+          "song": "De Gloria En Gloria",
+          "selected": "E_ryat31qT8",
+          "expected": [
+            "E_ryat31qT8",
+            "4iUEq3VOHos"
+          ],
+          "candidates": 33,
+          "eligible": 6,
+          "previous_filter": "alias_only"
+        },
+        {
+          "artist": "Marcos Witt",
+          "song": "Majestuoso Poderoso",
+          "selected": "JNsrGoMZLq4",
+          "expected": null,
+          "candidates": 32,
+          "eligible": 6,
+          "previous_filter": "weak_title"
+        }
+      ],
+      "report": "phase6-kev.json"
+    }
+  ]
+}

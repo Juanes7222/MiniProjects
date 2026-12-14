@@ -12,6 +12,7 @@ from urllib.parse import quote_plus
 import yt_dlp
 from rapidfuzz import fuzz
 
+from .adaptive import plan_queries
 from .cache import caches
 from .config import Config
 from .matching import compatible_title, credit_match, media_id, platform, rule_key
@@ -279,15 +280,38 @@ def search_with_variants(
     per_query_limit = max(min_per_query, -(-max_results // max(1, len(query_list))))
     variant_options = {**opts, "max_results": per_query_limit}
 
+    def fetch(query):
+        memo = opts.get("query_memo")
+        if memo is None:
+            return search_source(query, source, variant_options)
+        key = (
+            source,
+            query,
+            per_query_limit,
+            str(opts.get("cookies_browser")),
+            str(opts.get("cookies_file")),
+            opts.get("proxy"),
+        )
+
+        def produce():
+            failed = threading.Event()
+            rows = search_source(query, source, dict(variant_options, _search_error=failed))
+            return rows, failed.is_set()
+
+        rows, failed = memo.run(key, produce, lambda pair: bool(pair[0]) and not pair[1])
+        if failed:
+            _failed(opts)
+        return rows
+
     owned = None
     if executor is None and len(query_list) > 1 and opts.get("variant_fanout", 3) > 1:
         owned = ThreadPoolExecutor(max_workers=min(len(query_list), opts.get("variant_fanout", 3)))
     pool = executor or owned
     try:
         calls = (
-            [pool.submit(search_source, q, source, variant_options).result for q in query_list]
+            [pool.submit(fetch, q).result for q in query_list]
             if pool
-            else [lambda q=q: search_source(q, source, variant_options) for q in query_list]
+            else [lambda q=q: fetch(q) for q in query_list]
         )
         batches = []
         for call in calls:
@@ -513,6 +537,14 @@ def _dedup_results(results: list[dict], k=30) -> list[dict]:
         row["_source_count"] = len(row["_sources"])
         row["_hits"].extend(item.get("_hits") or [])
         if source in {"ytmusic_api", "ytmusic_album"}:
+            previous = row.get("artists") or []
+            current = item.get("artists") or []
+            if (
+                previous
+                and current
+                and not any(credit_match(a, b) for a in previous for b in current)
+            ):
+                row["_credit_conflict"] = True
             if row.get("_source") != "ytmusic_album":
                 row["_source"] = source
             for field in ("artists", "album", "album_id", "year", "artist_ids", "artist_roles", "recording_id", "duration"):
@@ -644,6 +676,11 @@ def search_all_sources(
         catalog_album = mb_data.get("album") or None
 
     catalog_album = rule.get("album") or catalog_album
+    trace = opts.get("search_trace")
+    threshold = opts.get("score_threshold")
+    if threshold is None:
+        threshold = cfg.SCORE_THRESHOLD_REJECT
+    catalog_recording = mb_data.get("mb_id") if isinstance(mb_data, dict) else None
 
     def supplement(rows):
         if "youtube" not in active_sources:
@@ -657,10 +694,17 @@ def search_all_sources(
         )
 
     store = caches.get("search")
+    cache = cache and cfg.CACHE_ENABLED and store.enabled
+    if not cache:
+        opts.pop("query_memo", None)
     if cache and store.enabled:
         key = store.make_key(
-            "rrf-global-v7",
-            {k:v for k,v in rule.items() if k != "history"},
+            "rrf-adaptive-v9",
+            catalog_recording,
+            threshold,
+            opts.get("min_duration"),
+            opts.get("max_duration"),
+            {k: v for k, v in rule.items() if k != "history"},
             cfg.SEARCH_RRF_K,
             opts.get("min_fetch_per_query"),
             opts.get("fetch_multiplier"),
@@ -675,6 +719,9 @@ def search_all_sources(
         )
         hit = store.get_json(key)
         if isinstance(hit, list):
+            if trace is not None:
+                trace.update(hit[0].get("_refinement", {}) if hit else {})
+                trace["cached"] = True
             # Copies: callers annotate and mutate entries in place, and a cached
             # pool must not be changed by the run that happened to read it.
             return supplement([dict(entry) for entry in hit if isinstance(entry, dict)])
@@ -803,27 +850,37 @@ def search_all_sources(
         # A second pass is only useful if there is a conflict, low recall or a near tie.
         if not pinned and not error.is_set() and not opts.get("expanded"):
             preliminary = rank_results(
-                deduped, artist, song, None, cfg, channel_trust=channel_trust
+                [
+                    dict(r, _reference_album=catalog_album, _reference_recording=catalog_recording)
+                    for r in deduped
+                ],
+                artist,
+                song,
+                None,
+                cfg,
+                opts.get("min_duration"),
+                opts.get("max_duration"),
+                channel_trust=channel_trust,
             )
-            viable = [r for r, score, _ in preliminary if score >= cfg.SCORE_THRESHOLD_REJECT]
-            if not viable or (
-                not viable[0].get("_confirmed") and (viable[0].get("_fp_risk") or len(viable) < 2)
-            ):
-                extra = [
-                    f'"{song}" "{artist}"',
-                    f"{song} {artist} {catalog_album or 'audio oficial'}",
-                ]
-                if canonical_song and canonical_song != song:
-                    extra.extend(build_query_variants(artist, song, "youtube", canonical_song)[3:])
+            plan = plan_queries(
+                artist, song, preliminary, threshold, catalog_album, rule, youtube_queries
+            )
+            if plan:
                 more = search_with_variants(
                     artist,
                     song,
                     "youtube",
                     variant_opts,
-                    queries=extra,
+                    queries=plan["queries"],
                     **({"executor": executor} if executor is not None else {}),
                 )
                 deduped = global_fusion(all_results + more, cfg.SEARCH_RRF_K, caps)
+                before = {(platform(r), media_id(r)) for r in all_results}
+                plan["added"] = sum((platform(r), media_id(r)) not in before for r in deduped)
+                if trace is not None:
+                    trace.update(plan)
+                if deduped:
+                    deduped[0]["_refinement"] = plan
 
     if cache and store.enabled and not error.is_set():
         negative = not deduped

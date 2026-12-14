@@ -1,0 +1,387 @@
+{
+  "manifest_sha256": "6cb4a8bba43d426fbedda85cbb60b28898cd38002b6ae59c9a907f1921bc88e9",
+  "models": {
+    "decider": {
+      "phase6": {
+        "provider": "decider",
+        "controls": 194,
+        "correct": 194,
+        "album_positive": 87,
+        "album_correct": 87,
+        "album_negative": 87,
+        "album_false_accepts": 0,
+        "questions_controls": 254,
+        "reversed": 15,
+        "order_changes": 0,
+        "captures": 11,
+        "captures_labelled": 1,
+        "captures_for_review": 9,
+        "questions_captures": 34
+      },
+      "phase7": {
+        "provider": "decider",
+        "controls": 194,
+        "correct": 194,
+        "album_positive": 87,
+        "album_correct": 87,
+        "album_negative": 87,
+        "album_false_accepts": 0,
+        "questions_controls": 246,
+        "reversed": 15,
+        "order_changes": 0,
+        "captures": 11,
+        "captures_labelled": 1,
+        "captures_for_review": 9,
+        "questions_captures": 32
+      },
+      "changed_choices": 0,
+      "total_including_reverse": {
+        "requests": 117,
+        "questions_sent": 336,
+        "questions_saved": 20,
+        "cache_hits": 0,
+        "tokens": 51361
+      },
+      "same_request_repeated": [
+        {
+          "ms": 2131.49,
+          "requests": 1,
+          "questions_sent": 15,
+          "cache_hits": 0,
+          "selected": "E_ryat31qT8"
+        },
+        {
+          "ms": 3.05,
+          "requests": 1,
+          "questions_sent": 15,
+          "cache_hits": 1,
+          "selected": "E_ryat31qT8"
+        }
+      ]
+    },
+    "kev": {
+      "phase6": {
+        "provider": "kev",
+        "controls": 194,
+        "correct": 194,
+        "album_positive": 87,
+        "album_correct": 87,
+        "album_negative": 87,
+        "album_false_accepts": 0,
+        "questions_controls": 254,
+        "reversed": 15,
+        "order_changes": 0,
+        "captures": 11,
+        "captures_labelled": 1,
+        "captures_for_review": 9,
+        "questions_captures": 34
+      },
+      "phase7": {
+        "provider": "kev",
+        "controls": 194,
+        "correct": 194,
+        "album_positive": 87,
+        "album_correct": 87,
+        "album_negative": 87,
+        "album_false_accepts": 0,
+        "questions_controls": 246,
+        "reversed": 15,
+        "order_changes": 0,
+        "captures": 11,
+        "captures_labelled": 1,
+        "captures_for_review": 9,
+        "questions_captures": 32
+      },
+      "changed_choices": 0,
+      "total_including_reverse": {
+        "requests": 117,
+        "questions_sent": 336,
+        "questions_saved": 20,
+        "cache_hits": 0,
+        "tokens": 70350
+      },
+      "same_request_repeated": [
+        {
+          "ms": 1848.17,
+          "requests": 1,
+          "questions_sent": 15,
+          "cache_hits": 0,
+          "selected": "E_ryat31qT8"
+        },
+        {
+          "ms": 2.53,
+          "requests": 1,
+          "questions_sent": 15,
+          "cache_hits": 1,
+          "selected": "E_ryat31qT8"
+        }
+      ]
+    }
+  },
+  "direct_sources": {
+    "artist": "T. Schürger",
+    "titles": [
+      "SoundHelix Song 1",
+      "SoundHelix Song 2"
+    ],
+    "source": "https://www.soundhelix.com/audio-examples",
+    "network_search": false,
+    "runs": [
+      {
+        "elapsed": 9.383,
+        "rows": [
+          {
+            "status": "downloaded",
+            "reason": null,
+            "video": "1",
+            "stage_ms": {
+              "catalog": 0.0,
+              "retrieval": 0.05,
+              "ranking": 1.59,
+              "search": 2.97,
+              "fingerprint": 0.0,
+              "verify": 0.02,
+              "download": 8998.71,
+              "finalize": 354.37
+            },
+            "queue_ms": {
+              "search": 3.86,
+              "verify": 0.12,
+              "download": 0.05,
+              "finalize": 0.05
+            }
+          },
+          {
+            "status": "downloaded",
+            "reason": null,
+            "video": "2",
+            "stage_ms": {
+              "catalog": 0.0,
+              "retrieval": 0.05,
+              "ranking": 0.12,
+              "search": 2.96,
+              "fingerprint": 0.0,
+              "verify": 0.01,
+              "download": 8942.35,
+              "finalize": 406.89
+            },
+            "queue_ms": {
+              "search": 3.87,
+              "verify": 0.07,
+              "download": 0.06,
+              "finalize": 0.06
+            }
+          }
+        ]
+      },
+      {
+        "elapsed": 11.324,
+        "rows": [
+          {
+            "status": "downloaded",
+            "reason": null,
+            "video": "1",
+            "stage_ms": {
+              "catalog": 0.0,
+              "retrieval": 0.08,
+              "ranking": 7.19,
+              "search": 8.68,
+              "fingerprint": 0.0,
+              "verify": 0.01,
+              "download": 6572.77,
+              "finalize": 392.35
+            },
+            "queue_ms": {
+              "throttle": 19.05,
+              "search": 4.38,
+              "verify": 0.19,
+              "download": 0.07,
+              "finalize": 0.8
+            }
+          },
+          {
+            "status": "downloaded",
+            "reason": null,
+            "video": "2",
+            "stage_ms": {
+              "catalog": 0.0,
+              "retrieval": 0.06,
+              "ranking": 0.15,
+              "search": 8.71,
+              "fingerprint": 0.0,
+              "verify": 0.01,
+              "download": 10855.9,
+              "finalize": 382.0
+            },
+            "queue_ms": {
+              "throttle": 19.05,
+              "search": 4.36,
+              "verify": 0.1,
+              "download": 0.09,
+              "finalize": 0.38
+            }
+          }
+        ]
+      },
+      {
+        "elapsed": 8.729,
+        "rows": [
+          {
+            "status": "downloaded",
+            "reason": null,
+            "video": "1",
+            "stage_ms": {
+              "catalog": 0.0,
+              "retrieval": 0.05,
+              "ranking": 1.54,
+              "search": 2.97,
+              "fingerprint": 0.0,
+              "verify": 0.01,
+              "transfer": 2522.82,
+              "conversion": 102.17,
+              "download": 8331.23,
+              "finalize": 315.22
+            },
+            "queue_ms": {
+              "throttle": 12.87,
+              "search": 4.22,
+              "verify": 0.15,
+              "download": 0.07,
+              "finalize": 0.07
+            }
+          },
+          {
+            "status": "downloaded",
+            "reason": null,
+            "video": "2",
+            "stage_ms": {
+              "catalog": 0.0,
+              "retrieval": 0.05,
+              "ranking": 0.14,
+              "search": 2.98,
+              "fingerprint": 0.0,
+              "verify": 0.01,
+              "transfer": 2702.59,
+              "conversion": 621.18,
+              "download": 7345.29,
+              "finalize": 422.4
+            },
+            "queue_ms": {
+              "throttle": 12.89,
+              "search": 4.19,
+              "verify": 0.1,
+              "download": 0.08,
+              "finalize": 0.42
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "youtube_baseline": {
+    "status": "format_unavailable",
+    "elapsed": 44.659,
+    "stages": {
+      "catalog": 0.0,
+      "retrieval": 1665.66,
+      "ranking": 2.19,
+      "search": 1669.13,
+      "fingerprint": 0.0,
+      "verify": 0.01,
+      "download": 42981.38
+    }
+  },
+  "youtube_default_clients": {
+    "status": "HTTP 403",
+    "elapsed": 14.169
+  },
+  "audio_tiebreak": {
+    "simulated_metadata": true,
+    "candidate_to_audio": {
+      "a": 2,
+      "b": 1
+    },
+    "attempts": [
+      {
+        "order": [
+          "a",
+          "b"
+        ],
+        "audio_reference": 1,
+        "selected": "b",
+        "checks": [
+          {
+            "id": "a",
+            "verdict": "different",
+            "distance": 0.47986
+          },
+          {
+            "id": "b",
+            "verdict": "match",
+            "distance": 0.0
+          }
+        ]
+      },
+      {
+        "order": [
+          "a",
+          "b"
+        ],
+        "audio_reference": 2,
+        "selected": "a",
+        "checks": [
+          {
+            "id": "a",
+            "verdict": "match",
+            "distance": 0.0
+          },
+          {
+            "id": "b",
+            "verdict": "different",
+            "distance": 0.47986
+          }
+        ]
+      },
+      {
+        "order": [
+          "b",
+          "a"
+        ],
+        "audio_reference": 1,
+        "selected": "b",
+        "checks": [
+          {
+            "id": "a",
+            "verdict": "different",
+            "distance": 0.47986
+          },
+          {
+            "id": "b",
+            "verdict": "match",
+            "distance": 0.0
+          }
+        ]
+      },
+      {
+        "order": [
+          "b",
+          "a"
+        ],
+        "audio_reference": 2,
+        "selected": "a",
+        "checks": [
+          {
+            "id": "a",
+            "verdict": "match",
+            "distance": 0.0
+          },
+          {
+            "id": "b",
+            "verdict": "different",
+            "distance": 0.47986
+          }
+        ]
+      }
+    ]
+  }
+}

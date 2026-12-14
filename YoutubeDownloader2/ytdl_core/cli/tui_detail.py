@@ -5,6 +5,7 @@ from __future__ import annotations
 from rich.text import Text
 
 from ..active_review import priority
+from ..adaptive import EDITIONS, reason_text
 from ..utils import format_duration
 from .tui_events import plain
 
@@ -28,6 +29,13 @@ STAGES = {
     "ranking": "Clasificación",
     "retrieval": "Fuentes",
     "fingerprint": "Huella",
+    "audio": "Análisis de audio",
+    "reference": "Comparación de ediciones",
+    "transfer": "Transferencia",
+    "conversion": "Procesamiento de yt-dlp",
+    "backoff": "Espera por reintentos",
+    "finalize": "Guardado y etiquetas",
+    "throttle": "Espera por recursos",
 }
 SIGNALS = {
     "base_match": "Coincidencia inicial",
@@ -101,16 +109,54 @@ def details(pair, row, candidates, index, timeline, accent, advanced=True):
         if acceptance is not None:
             field("Aceptación calibrada", f"{acceptance:.1%}")
         if gates:
-            line("Veto · " + ", ".join(gates), "bold yellow")
+            line("Veto · " + ", ".join(map(reason_text, gates)), "bold yellow")
 
     line(pair[1], "bold")
     line(pair[0], accent)
     line(label(row), "bold")
     if row.get("reason"):
         line(row["reason"], "yellow")
-    reasons = priority({"entry": row})[1]
+    audit = row.get("audit") or {}
+    reasons = row.get("review_reasons") or priority({"entry": row, "audit": audit})[1]
+    field("Prioridad de revisión", row.get("review_priority"))
     if reasons:
         line(" · ".join(reasons), "yellow")
+    if audit.get("related"):
+        field("También aparece en", " · ".join(audit["related"]))
+    trace = row.get("selection_trace") or {}
+    proposal = row.get("status") == "preview"
+    if trace:
+        section("DECISIÓN")
+        if trace.get("proposed"):
+            line("Primera opción pendiente de verificación", "yellow")
+        field("Candidatos", trace.get("considered"))
+        field("Criterio", trace.get("basis"))
+        for check in trace.get("audio_checks", []):
+            verdict = {
+                "match": "Coincide",
+                "different": "Diferente",
+                "uncertain": "Parcial",
+                "insufficient": "Insuficiente",
+            }.get(check["verdict"], "Sin muestra")
+            field("Huella · " + check["id"], verdict)
+        if trace.get("editions"):
+            field("Edición", " · ".join(EDITIONS.get(k, k) for k in trace["editions"]))
+        competition = trace.get("competition") or {}
+        if competition.get("runner"):
+            field("Alternativa", competition["runner"])
+            field("Diferencia de puntuación", competition.get("gap"))
+        if trace.get("signals"):
+            field(
+                "A favor", " · ".join(SIGNALS.get(k, k.replace("_", " ")) for k in trace["signals"])
+            )
+        if trace.get("trigger"):
+            field("Segunda búsqueda", trace["trigger"])
+            field("Nuevos candidatos", trace.get("added"))
+            if advanced:
+                for query in trace.get("queries", []):
+                    line(query, "dim")
+        for code, count in (trace.get("excluded") or {}).items():
+            field(str(count), reason_text(code))
     match = row.get("matched_title") or row.get("source_title")
     if match or row.get("source") or row.get("file_path"):
         section("GRABACIÓN")
@@ -129,7 +175,7 @@ def details(pair, row, candidates, index, timeline, accent, advanced=True):
         elif row.get("status") != "preview":
             field("Huella", row.get("fingerprint_label") or "Sin confirmar")
         if row.get("final_candidate_id"):
-            field("ID elegido", row["final_candidate_id"])
+            field("ID propuesto" if proposal else "ID elegido", row["final_candidate_id"])
         if row.get("heuristic_score") is not None:
             field("Heurística", row["heuristic_score"])
         if row.get("decision_probability") is not None:
@@ -140,6 +186,9 @@ def details(pair, row, candidates, index, timeline, accent, advanced=True):
             row.get("decision_failed_gates"),
         )
         if row.get("audio_evidence"):
+            from ..audio_match import describe
+
+            field("Referencia", describe(row["audio_evidence"]))
             field("Audio", row["audio_evidence"].get("reason"))
     if candidates:
         section(f"CANDIDATOS   {index + 1}/{len(candidates)}    [  ]")
@@ -165,13 +214,16 @@ def details(pair, row, candidates, index, timeline, accent, advanced=True):
                     "dim",
                 )
                 if chosen:
-                    line("Coincide con la selección", "green")
+                    line(
+                        "Coincide con la propuesta" if proposal else "Coincide con la selección",
+                        "green",
+                    )
                 else:
                     field("Artista", c.get("artist"))
                     field("Álbum", c.get("album"))
                     field("ID", c.get("id"))
-                if c.get("review"):
-                    line(c["review"], "yellow")
+                if c.get("review") and c["review"] not in (c.get("gates") or []):
+                    line(reason_text(c["review"]), "yellow")
                 model(c.get("model"), c.get("acceptance"), c.get("gates"))
                 if advanced:
                     metrics(c.get("dimensions"))
@@ -188,6 +240,7 @@ def details(pair, row, candidates, index, timeline, accent, advanced=True):
             metrics(row.get("score_breakdown") or row.get("heuristic_breakdown"))
         if row.get("stage_ms"):
             section("TIEMPOS   ·   ms")
+            field("Espera por recursos", (row.get("queue_ms") or {}).get("throttle"))
             for stage, ms in row["stage_ms"].items():
                 wait = (row.get("queue_ms") or {}).get(stage, 0)
                 field(

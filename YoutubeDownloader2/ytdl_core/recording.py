@@ -266,6 +266,12 @@ def _judge(client, row, song, metadata, samples, runs):
     )
 
 
+def _answers(client, state, questions, model, runs):
+    if hasattr(type(client), "recording_batch"):
+        return client.recording_batch(state, questions, model, runs)
+    return client._evaluate(state, questions, model)
+
+
 def _compare_finalists(client, state, judged, remaining, model, runs):
     """Ask both orders together. Only a consistent majority can settle a close call."""
     finalists = judged[:2]
@@ -300,7 +306,7 @@ def _compare_finalists(client, state, judged, remaining, model, runs):
         }
     votes, scores = [], []
     for _ in range(runs):
-        answers = client._evaluate(state, prompts, model)
+        answers = _answers(client, state, prompts, model, runs)
         for index, (qid, prompt) in enumerate(prompts.items()):
             dist = _distribution(client, answers.get(qid), qid, prompt["criteria"])
             if index:
@@ -310,6 +316,7 @@ def _compare_finalists(client, state, judged, remaining, model, runs):
     decision = votes[0] if len(set(votes)) == 1 else "inconsistent"
     for key, row in zip(("A", "B"), finalists, strict=True):
         row["_decision_choice_probability"] = mean(d[key] for d in scores)
+        row["_decision_finalist"] = key
         row["_decision_comparison"] = {"votes": votes, "result": decision}
     if decision == "B":
         judged[0], judged[1] = judged[1], judged[0]
@@ -344,7 +351,7 @@ def select_recording(client, artist, song, candidates, reference, runs):
     if not kept:
         return None, client._unevaluated(skipped)
     for _ in range(runs):
-        answers = client._evaluate(state, questions, model)
+        answers = _answers(client, state, questions, model, runs)
         for _, key, samples, kinds in kept:
             for kind in kinds:
                 qid = dq.question_id(key, kind)
@@ -358,6 +365,10 @@ def select_recording(client, artist, song, candidates, reference, runs):
                     for opt, value in dist.items():
                         samples.setdefault(f"{kind}.{opt}", []).append(value)
     judged = [_judge(client, row, song, metadata, samples, runs) for row, _, samples, _ in kept]
+    for row, (_, key, _, kinds) in zip(judged, kept, strict=True):
+        row["_decision_prompts"] = {
+            kind: questions[dq.question_id(key, kind)]["instructions"]["question"] for kind in kinds
+        }
     judged.sort(
         key=lambda r: (
             r["_decision_approved"],

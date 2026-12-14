@@ -1,10 +1,20 @@
 # Panel de terminal
 
-El panel se abre con `--tui` en una terminal interactiva. En Windows puedes usar
+Ejecuta `ytdl` o `ytdl --tui` sin más argumentos en una terminal interactiva para
+abrir la pantalla de inicio. En Windows puedes usar
 PowerShell en Windows Terminal. Para instalarlo en un entorno nuevo, ejecuta
 `python -m pip install -e ".[tui]"` desde la carpeta del proyecto. FFmpeg sigue
 siendo necesario para el procesamiento de audio. Para escuchar fragmentos también
 necesitas `ffplay`.
+
+![Pantalla de inicio del descargador](inicio.png)
+
+Elige la operación, la lista JSON y la carpeta de la biblioteca. Puedes dejar
+la lista vacía para revisar toda la biblioteca. Al descargar, elige entre la
+heurística y los motores locales Decider o Kev. Configura el formato, la tasa
+de audio o altura de video y el número de trabajadores. Pulsa **Abrir**.
+La pantalla inicia en revisión para evitar descargas accidentales. También
+puedes saltar el formulario con los comandos que aparecen más abajo.
 
 ![Panel de terminal con la búsqueda de De Gloria en Gloria](terminal.png)
 
@@ -49,11 +59,61 @@ Puedes añadir `--decider` o `--kev` para usar el proveedor local que tengas con
    Las filas sin archivo se pueden inspeccionar. Las correcciones se habilitan
    cuando existe un archivo y el lote ha terminado, fuera de la simulación.
 
+## Comparar y corregir una grabación
+
+![Comparación del tema de Marcos Witt y la grabación con título en portugués](comparacion.png)
+
+Para esta captura se añadió la grabación anterior a los 33 candidatos guardados
+de «De Gloria en Gloria». La ficha B indica que solo coincidió el título
+alternativo. Un guion indica que la fuente no proporcionó ese dato.
+
+1. Selecciona una canción y pulsa **C**. Si existe un archivo local aparecerá
+   en A. Puedes abrir la comparación desde Descargas, Revisión, Biblioteca e
+   Historial. Durante el lote y en Historial, Verificación o Simulación, la
+   comparación es de consulta. Para guardar, abre Revisión o Biblioteca
+   en una sesión de revisión o tras finalizar una descarga.
+2. Cambia A con `[` y `]`, y B con las flechas izquierda y derecha. Si no
+   hay suficientes candidatos se abre el campo de búsqueda. Pulsa **S** para
+   abrirlo cuando quieras. Intro con el campo vacío amplía la búsqueda en las
+   fuentes configuradas. También puedes escribir una consulta de YouTube.
+   La comparación conserva el artista y la canción que pediste originalmente.
+3. Pulsa **1** o **2** para escuchar un fragmento de A o B. Espacio lo detiene.
+   El archivo local se reproduce desde el disco. Para YouTube se obtiene
+   un enlace de audio temporal al pedir la escucha. La disponibilidad depende
+   de la fuente y de las restricciones del video.
+4. Pulsa **D** para ver las preguntas y respuestas disponibles, incluidos
+   los votos del modelo cuando comparó a los finalistas. Las letras de esos
+   votos indican el orden que vio el modelo. Las preguntas originales solo
+   están disponibles para evaluaciones guardadas a partir de esta versión.
+   Las búsquedas manuales usan la heurística. Pulsa **D** para volver.
+5. Pulsa **A** o **B** para elegir. Cambiar de candidato borra la selección.
+   **N** vuelve sin elegir y sin generar rechazos. **R** abre la confirmación.
+   Esc cancela. Confirmar el archivo local lo acepta sin una nueva descarga.
+
+Al confirmar un video de YouTube, el panel descarga exclusivamente el ID
+elegido en una carpeta temporal. Si falla, mantiene el archivo anterior.
+Si supera las comprobaciones, guarda el audio anterior y su ficha en
+`.ytdl-backups/original-…/` dentro de la biblioteca. La nueva grabación
+se registra como verificada manualmente y su ID queda fijado para futuras
+búsquedas de esa canción. Cuando hay señales del ranking disponibles,
+la corrección las conserva para el aprendizaje posterior.
+
+## Reanudar un lote
+
+Al cerrar con **Q**, permite que terminen las canciones en curso. Vuelve a
+ejecutar `ytdl`, elige la misma biblioteca y selecciona **Reanudar pendientes**.
+Se recuperan la lista pendiente del último lote interrumpido y su formato.
+Vuelve a elegir el motor y la calidad. La reanudación omite las descargas
+existentes registradas. Los fallos se gestionan con **Reintentar fallidas**.
+La reanudación se aplica a lotes de descarga del panel y no restaura
+opciones avanzadas de la CLI, credenciales ni transferencias por bytes.
+
 ## Controles
 
 | Tecla | Acción |
 | --- | --- |
 | `1` a `5` | Descargas, Revisión, Biblioteca, Historial y Ajustes |
+| `C` | Abrir la comparación A/B de la canción seleccionada |
 | `/`, Intro, Esc | Buscar, volver a la tabla y limpiar el filtro |
 | `F` | Alternar todas, en curso, por revisar, fallidas y listas |
 | `P` | Pausar o reanudar la entrada de canciones. Las que ya empezaron continúan |
@@ -78,7 +138,49 @@ a la lista indicada. **Historial** guarda las decisiones del panel, incluidas la
 simulaciones, en `.ytdl-history.sqlite3` bajo el directorio de salida. La vista
 consulta las 2.000 entradas más recientes y guarda hasta 20 candidatos por intento.
 Las correcciones humanas se conservan además en el archivo de reglas configurado.
-Las preferencias visuales duran hasta cerrar el panel.
+El tema, la vista simple o avanzada y el ancho del inspector se guardan por
+biblioteca al cerrar. El formulario guarda la lista, la carpeta, el formato,
+la tasa y el número de trabajadores en `.ytdl-terminal.json` en el directorio
+desde el que abriste el programa.
 
 `--tui` y `--quiet` son modos separados. Para descargas por URL, reparación y
 los diálogos de `--interactive` o `--select`, utiliza la CLI tradicional.
+
+## Cómo revisar una decisión
+
+En el detalle de una canción, **Decisión** resume qué favoreció al candidato,
+cuántas alternativas se examinaron y cuáles fueron los motivos de descarte más
+frecuentes. Cuando hay una segunda búsqueda, se muestra qué la motivó y cuántos
+candidatos nuevos aportó. La vista avanzada incluye las consultas. En una
+simulación, **ID propuesto** identifica la primera opción. Si aparece **Revisar**,
+todavía falta confirmar su identidad o edición.
+
+Para comprobar la biblioteca, indica la carpeta que contiene `.download_state.json`.
+
+```powershell
+ytdl --audit-library --output ./downloads
+ytdl --file song.json --output ./downloads --tui --review --active-review
+```
+
+La primera orden genera `selection_audit.json` para toda la carpeta. La segunda
+abre la cola de la lista indicada y recalcula los motivos con el estado actual.
+Si usas reglas propias, pasa el mismo `--selection-rules` en ambas órdenes.
+Un mismo ID puede aparecer en dos pedidos legítimos. Compara las fichas con
+`C` antes de decidir. [Detalles y pruebas de la fase 6](../FASE6.md).
+
+## Comparación acústica y rendimiento
+
+En la pantalla A/B pulsa **H** para comparar las huellas. Si una opción es
+remota se obtiene una muestra temporal. El aviso muestra el resultado, los
+tramos coincidentes y el error de bits. Una coincidencia incluye el desfase.
+La decisión de guardar o rechazar sigue siendo tuya.
+
+En **Tiempos** puedes distinguir la espera por recursos, la transferencia,
+los reintentos y el procesamiento. Para ver los últimos lotes y la proporción
+de grabaciones aceptadas entre las revisadas abre otra terminal en el proyecto.
+
+```powershell
+ytdl --performance --output ./downloads
+```
+
+[Guía de la fase 7 y límites de la comparación](../FASE7.md)

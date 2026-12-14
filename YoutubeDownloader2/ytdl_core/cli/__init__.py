@@ -131,7 +131,18 @@ def main() -> None:
         if callable(reconfigure):
             reconfigure(encoding="utf-8", errors="replace")
 
-    args = parse_args()
+    if sys.argv[1:] in ([], ["--tui"]) and sys.stdin.isatty() and sys.stdout.isatty():
+        try:
+            from .tui_start import Launcher
+        except ModuleNotFoundError as exc:
+            raise SystemExit(
+                f"Falta {exc.name}. Instala el panel con pip install -e .[tui]"
+            ) from exc
+        args = Launcher().run()
+        if args is None:
+            return
+    else:
+        args = parse_args()
     tui = getattr(args, "tui", False)
     quiet = getattr(args, "quiet", False)
     if tui:
@@ -143,6 +154,8 @@ def main() -> None:
         except ModuleNotFoundError as exc:
             raise SystemExit(f"Falta {exc.name}. Instala el panel con pip install -e .[tui]") from exc
     config = Config()
+    config.ADAPT_WORKERS = not getattr(args, "fixed_workers", False)
+    config.PERFORMANCE_HISTORY = not getattr(args, "no_performance_history", False)
     config.DEEP_SEARCH = getattr(args, "deep_search", False)
     try:
         if getattr(args, "selection_rules", None):
@@ -184,6 +197,49 @@ def main() -> None:
         console = Console(record=True, file=log_fh)
     else:
         console = Console(quiet=True) if quiet else Console()
+
+    if getattr(args, "compare_audio", None) or getattr(args, "performance", False):
+        import sqlite3
+        import subprocess
+        from ..audio_match import compare_files, describe
+        from ..performance import print_history
+
+        try:
+            if args.compare_audio:
+                console.print(
+                    describe(compare_files(*args.compare_audio, cache=not args.no_cache)),
+                    markup=False,
+                )
+            else:
+                print_history(args.output, config.SELECTION_RULES, console)
+        except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError) as exc:
+            raise SystemExit(f"No se pudo completar la consulta · {exc}") from exc
+        finally:
+            if log_fh:
+                log_fh.close()
+        return
+
+    if getattr(args, "audit_library", False):
+        from ..library_audit import audit_report
+        from ..json_io import write_json_atomic
+
+        try:
+            state = json.loads((args.output / config.STATE_FILE).read_text(encoding="utf-8-sig"))
+            if not isinstance(state, dict) or not isinstance(state.get("downloads"), dict):
+                raise ValueError("El estado de descarga no es válido.")
+            report = audit_report(state, config.SELECTION_RULES)
+            target = args.output / "selection_audit.json"
+            write_json_atomic(target, report)
+            console.print(
+                f"{report['inspected']} registros · {report['flagged']} para revisar · {target}",
+                markup=False,
+            )
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"Auditoría incompleta · {exc}") from exc
+        finally:
+            if log_fh:
+                log_fh.close()
+        return
 
     check_ffmpeg(console)
 
@@ -343,6 +399,7 @@ def main() -> None:
             port=args.kev_port,
             startup_timeout=args.kev_startup_timeout,
             update=not args.kev_skip_update,
+            low_memory=getattr(args, "kev_low_memory", False),
             insist_fused=getattr(args, "kev_fused", None),
             probe_budget_seconds=config.DECISION_PROBE_BUDGET_SECONDS,
             on_step=events.on_info,

@@ -20,7 +20,7 @@ from ..search import search_all_sources, select_best_result
 from ..utils import format_duration
 
 
-def preview_search(artist: str, song: str, args: Any, config: Config):
+def preview_search(artist: str, song: str, args: Any, config: Config, trace: dict | None = None):
     opts: dict[str, Any] = {
         "max_results": args.max_results,
         "cookies_browser": getattr(args, "cookies_browser", None),
@@ -28,6 +28,8 @@ def preview_search(artist: str, song: str, args: Any, config: Config):
         "proxy": args.proxy,
     }
     threshold = getattr(args, "score_threshold", config.SCORE_THRESHOLD_REJECT)
+    if threshold is None:
+        threshold = config.SCORE_THRESHOLD_REJECT
 
     notes: list[str] = []
     found: Optional[dict] = None
@@ -35,7 +37,15 @@ def preview_search(artist: str, song: str, args: Any, config: Config):
         artist,
         song,
         args.sources,
-        {**opts, "config": config, "catalog_notes": notes},
+        {
+            **opts,
+            "config": config,
+            "catalog_notes": notes,
+            "search_trace": trace,
+            "score_threshold": threshold,
+            "min_duration": args.min_duration,
+            "max_duration": args.max_duration,
+        },
         config=config,
         cache=not getattr(args, "no_cache", False),
     )
@@ -53,6 +63,14 @@ def preview_search(artist: str, song: str, args: Any, config: Config):
     )
     if not found and ranked and ranked[0][1] >= threshold and unresolved(ranked[0][0]):
         found = ranked[0][0]
+    if trace is not None:
+        from ..active_review import capture_competition
+        from ..adaptive import trace_selection
+
+        capture_competition(ranked)
+        trace.update(trace_selection(ranked, found, threshold))
+        if found and unresolved(found):
+            trace["proposed"] = trace.pop("selected")
     return found, ranked, notes
 
 

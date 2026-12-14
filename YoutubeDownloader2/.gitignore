@@ -12,3 +12,8 @@ __pycache__/
 *.pyc
 artist-index.local.json
 .ytdl-history.sqlite3*
+.ytdl-terminal.json
+.ytdl-backups/
+.ytdl-stage-*/
+selection_audit.json
+.ytdl-performance.sqlite3*

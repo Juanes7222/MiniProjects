@@ -28,6 +28,7 @@ class DownloadResult:
     score_breakdown: dict[str, int] = field(default_factory=dict)
     decision_id: Optional[str] = None
     selection_snapshot: Optional[dict] = None
+    selection_trace: dict = field(default_factory=dict)
     audio_evidence: Optional[dict] = None
     initial_candidate_id: Optional[str] = None
     final_candidate_id: Optional[str] = None

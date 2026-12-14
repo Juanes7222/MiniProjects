@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import shutil
 import threading
+import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 from uuid import uuid4
@@ -49,6 +50,7 @@ _FATAL_ERROR_MARKERS = (
     "http error 404",
     "sign in to confirm your age",
     "unsupported url",
+    "requested format is not available",
 )
 
 
@@ -87,6 +89,7 @@ def execute_download(
     cookies_browser: Optional[str] = None,
     cookies_file: Optional[str] = None,
     proxy: Optional[str] = None,
+    timings: dict[str, float] | None = None,
 ) -> tuple[Optional[Path], str]:
     """
     Download a single URL via yt-dlp with retry and post-download resolution.
@@ -128,6 +131,25 @@ def execute_download(
 
     downloaded_file: Optional[Path] = None
     last_error = ""
+    if timings is not None:
+
+        def transfer(event):
+            if event.get("status") == "finished" and isinstance(event.get("elapsed"), (int, float)):
+                timings["transfer"] = round(timings.get("transfer", 0) + event["elapsed"] * 1000, 2)
+
+        started = {}
+
+        def processor(event):
+            name = event.get("postprocessor")
+            if event.get("status") == "started":
+                started[name] = time.monotonic()
+            elif event.get("status") == "finished" and name in started:
+                timings["conversion"] = round(
+                    timings.get("conversion", 0) + (time.monotonic() - started.pop(name)) * 1000, 2
+                )
+
+        ydl_opts["progress_hooks"].append(transfer)
+        ydl_opts["postprocessor_hooks"] = [processor]
 
     for attempt in range(1, config.RETRY_ATTEMPTS + 1):
         if stop_event.is_set():
@@ -173,7 +195,13 @@ def execute_download(
                 cap=config.RETRY_BACKOFF_CAP,
             )
             events.on_download_retry(artist, song, attempt, config.RETRY_ATTEMPTS, last_error, wait)
-            if stop_event.wait(wait):
+            before = time.monotonic()
+            interrupted = stop_event.wait(wait)
+            if timings is not None:
+                timings["backoff"] = round(
+                    timings.get("backoff", 0) + (time.monotonic() - before) * 1000, 2
+                )
+            if interrupted:
                 break
 
     if downloaded_file is None or not downloaded_file.exists():
@@ -228,9 +256,12 @@ def download_partial(
                 "preferredquality": "128",
             }
         ],
-        "extractor_args": {"youtube": {"player_client": list(config.YOUTUBE_PLAYER_CLIENTS)}},
         "remote_components": ["ejs:github"],
     }
+    if config.YOUTUBE_PLAYER_CLIENTS:
+        ydl_opts["extractor_args"] = {
+            "youtube": {"player_client": list(config.YOUTUBE_PLAYER_CLIENTS)}
+        }
 
     node_path = shutil.which("node")
     if node_path:

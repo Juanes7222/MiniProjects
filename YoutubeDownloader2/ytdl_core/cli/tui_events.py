@@ -8,6 +8,8 @@ from queue import SimpleQueue
 from typing import Any
 
 from ..events import DownloaderEvents
+from ..learned import selection_snapshot
+from ..adaptive import rejection
 from ..matching import media_id
 from ..result import DownloadResult
 
@@ -23,15 +25,32 @@ def snapshot(ranked):
     return [
         dict(
             title=row.get("title"),
+            training=selection_snapshot(row),
             channel=row.get("channel") or row.get("uploader"),
             source=row.get("_source"),
             album=row.get("album"),
-            artist=row.get("artist"),
-            review=row.get("_review_reason"),
+            artist=row.get("artist")
+            or ", ".join(
+                str(a.get("name") if isinstance(a, dict) else a) for a in (row.get("artists") or [])
+            ),
+            channel_id=row.get("channel_id"),
+            language=row.get("language"),
+            year=row.get("year"),
+            edition_risk=row.get("_edition_risk"),
+            required_recording=row.get("_required_recording"),
+            language_hint=row.get("_language_hint"),
+            language_required=row.get("_language_required"),
+            provider=row.get("_decision_provider"),
+            prompts=row.get("_decision_prompts"),
+            comparison=row.get("_decision_comparison"),
+            finalist=row.get("_decision_finalist"),
+            verdict=row.get("_decision_score"),
+            review=rejection(row, 0),
+            editions=row.get("_edition_tags"),
             duration=row.get("duration"),
             id=media_id(row),
             score=row.get("_heuristic_score", row.get("_composite_score", score)),
-            breakdown=row.get("_score_breakdown") or breakdown,
+            breakdown=row.get("_heuristic_breakdown") or row.get("_score_breakdown") or breakdown,
             model=row.get("_decision_ranking_score"),
             gates=row.get("_decision_failed_gates"),
             dimensions=row.get("_decision_dimensions"),

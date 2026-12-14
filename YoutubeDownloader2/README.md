@@ -37,19 +37,32 @@ ytdl --help
 
 ## Terminal dashboard
 
-Install with `pip install -e ".[tui]"`. Start with a search preview, then open
-the review queue for recordings already in your output folder.
+Install with `pip install -e ".[tui]"`. Run `ytdl` in an interactive terminal
+to select the operating mode, local model, output directory, format and workers.
+Use `C` on a song to compare recordings, listen to clips or search for alternatives.
+You can also start with a search preview or open the review queue directly.
 
 ```bash
 ytdl --file song.json --tui --dry-run
 ytdl --file song.json --tui --review --active-review
+ytdl --audit-library --output ./downloads
+ytdl --compare-audio candidate.mp3 reference.flac
+ytdl --performance --output ./downloads
 ```
+
+The offline audit writes `selection_audit.json` next to the download state.
+See [selection evidence and local evaluation](FASE6.md) for version checks,
+adaptive queries and the limits of the benchmark.
+
+Press `H` in the A/B panel to compare audio fingerprints. See
+[audio matching and performance](FASE7.md) for reference recordings,
+resource limits, Kev's low-memory mode and historical metrics.
 
 Use `ytdl --file song.json --tui --skip-existing` to start a download batch.
 Press `?` for shortcuts or `Ctrl+P` for commands. The standard CLI remains
 the default. Use `--quiet` for unattended runs.
 
-[Guía del panel en español](docs/TERMINAL.md) · [Captura de la simulación](docs/terminal.png)
+[Guía del panel en español](docs/TERMINAL.md) · [Inicio](docs/inicio.png) · [Comparación A/B](docs/comparacion.png)
 
 ## Profiles
 

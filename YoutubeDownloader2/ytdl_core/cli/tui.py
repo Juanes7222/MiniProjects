@@ -31,6 +31,7 @@ HELP = """1–5     Cambiar de vista
 F       Alternar filtro en la cola
 Intro   Ampliar el detalle    ·    Esc vuelve o limpia
 [ ]     Comparar candidatos    ·    ↑ ↓ desplazan el detalle
+C       Comparación A/B, escuchar, buscar y elegir
 < >     Ajustar el ancho del detalle
 Z       Ampliar tabla    ·    M modo simple    ·    T tema
 P       Pausar la entrada de nuevas canciones
@@ -73,6 +74,7 @@ class Dashboard(App[None]):
     TITLE = "YTDL"
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("slash", "find", "Buscar"),
+        Binding("c", "compare", "Comparar"),
         Binding("f", "filter", "Filtrar"),
         Binding("p", "pause", "Pausa"),
         Binding("l", "listen", "Oír"),
@@ -190,6 +192,13 @@ class Dashboard(App[None]):
         self.focused_key: Any = None
         self.choice = self.filter_index = 0
         self.panel_width = 40
+        prefs = self.history.preference("appearance")
+        if isinstance(prefs, dict):
+            if prefs.get("theme") in ("nocturno", "textual-light", "tokyo-night"):
+                self.theme = prefs["theme"]
+            self.simple = bool(prefs.get("simple"))
+            if isinstance(prefs.get("width"), int):
+                self.panel_width = max(30, min(55, prefs["width"]))
         self.search_text = ""
         self.started = self.ended = time.monotonic()
         self.player = None
@@ -219,6 +228,7 @@ class Dashboard(App[None]):
         yield RichLog(id="log", highlight=False, markup=False, max_lines=500, wrap=False)
         with Horizontal(id="actions"):
             for name, key in (
+                ("C Comparar", "compare"),
                 ("Detalle", "detail"),
                 ("‹ Anterior", "prev"),
                 ("Siguiente ›", "next"),
@@ -240,7 +250,7 @@ class Dashboard(App[None]):
         self.logbox = self.query_one(RichLog)
         self.logbox.border_title = "Actividad"
         self.logbox.border_subtitle = "Ctrl+P  Comandos"
-        self.home.query_one("#settings").border_title = "Preferencias de sesión"
+        self.home.query_one("#settings").border_title = "Preferencias de la biblioteca"
         self.initialized = True
         self.reload_records()
         self.action_view(self.view)
@@ -251,11 +261,23 @@ class Dashboard(App[None]):
         if self.history.error:
             self.note(self.history.error, True)
         if not self.args.review and self.queue:
+            if self.mode == "Descarga":
+                try:
+                    self.history.begin(
+                        self.queue, self.args.format, getattr(self.args, "resume_session", None)
+                    )
+                except ValueError as exc:
+                    self.failure = str(exc)
+                    self.notify(self.failure, severity="error")
+                    return
             self.start_work(self.songs)
 
     def on_unmount(self):
         self.sink.stop()
         _stop_player(self.player)
+        self.history.preference(
+            "appearance", dict(theme=self.theme, simple=self.simple, width=self.panel_width)
+        )
         self.history.close()
         self.monitor.close()
 
@@ -566,6 +588,14 @@ class Dashboard(App[None]):
             self.content.update(Text("Selecciona una canción", style="dim"))
             return
         pair, row = self.item(key)
+        if self.view in (2, 3) and pair in self.pending:
+            pending = self.pending[pair]
+            row = dict(
+                row,
+                audit=pending.get("audit"),
+                review_priority=pending.get("priority"),
+                review_reasons=pending.get("reasons"),
+            )
         if self.view == 4:
             row = self.history.detail(key)
             candidates = row.get("candidates", [])
@@ -643,6 +673,7 @@ class Dashboard(App[None]):
         )
         self.inspector.styles.width = "100%" if self.expanded else f"{self.panel_width}%"
         self.home.query_one("#settings").display = settings
+        self.home.query_one("#compare").display = not settings
         self.logbox.display = height >= 25 and not (
             self.simple or self.expanded or self.zoom or settings
         )
@@ -703,6 +734,7 @@ class Dashboard(App[None]):
         if self.view != 5:
             self.table.focus()
         actions = {
+            "compare": self.action_compare,
             "accept": lambda: self.action_judge(True),
             "reject": lambda: self.action_judge(False),
             "detail": self.action_inspect,
@@ -767,6 +799,60 @@ class Dashboard(App[None]):
                 self.inspector.scroll_to(y=offset, animate=False)
                 return
         self.notify("No hay candidatos guardados en esta fila")
+
+    def action_compare(self):
+        from .tui_compare import Compare
+
+        key = self.selected()
+        if not key or self.view == 5:
+            return
+        pair, _ = self.item(key)
+        candidates = (
+            self.history.detail(key).get("candidates", [])
+            if self.view == 4
+            else self.choices.get(pair) or self.history.choices(pair)
+        )
+        _stop_player(self.player)
+        self.player = self.playing = None
+        readonly = self.running or self.view == 4
+
+        def finish(outcome):
+            if not outcome:
+                return
+            rows = [r for r in outcome["rows"] if not r.get("local")]
+            mode = outcome["mode"]
+            if not readonly:
+                self.choices[pair] = rows
+            if mode == "Ninguno":
+                self.note(f"Sin selección · {pair[1]}")
+            elif mode:
+                self.reload_records()
+                row = self.records[pair]
+                if pair in self.queue:
+                    self.queue[pair] = row
+                self.history.save([(pair, mode, row, rows)])
+                backup = outcome["backup"]
+                message = f"{mode} · {pair[1]}" + (f" · Copia en {backup}" if backup else "")
+                self.note(message)
+                self.notify(plain(message), timeout=10)
+                for warning in outcome["warnings"]:
+                    self.notify(plain(warning), severity="warning")
+                self.rebuild()
+                self.summary()
+            self.render_detail()
+
+        self.push_screen(
+            Compare(
+                self.args,
+                self.config,
+                pair,
+                self.records.get(pair, {}),
+                candidates,
+                self.choice,
+                readonly,
+            ),
+            finish,
+        )
 
     def action_width(self, delta):
         self.panel_width = max(30, min(55, self.panel_width + delta))
@@ -950,6 +1036,9 @@ class Dashboard(App[None]):
         self.action_leave()
 
     def get_system_commands(self, screen):
+        yield SystemCommand(
+            "Comparar grabaciones", "Escuchar A/B y revisar decisiones", self.action_compare
+        )
         for i, name in enumerate(VIEWS, 1):
             yield SystemCommand(name, f"Abrir {name}", lambda i=i: self.action_view(i))
         for title, cmd in [

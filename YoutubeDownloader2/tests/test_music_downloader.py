@@ -1292,7 +1292,9 @@ class TestDownloadBatch:
                 cb,
                 cf,
                 proxy,
+                timings,
             ):
+                timings["transfer"] = 12.5
                 f = output_dir / "Artist" / f"{song}.mp3"
                 return f, ""
 
@@ -1300,6 +1302,7 @@ class TestDownloadBatch:
                 results = dl.download_batch(songs, output_dir)
 
         assert len(results) == 2
+        assert all(r.stage_ms.get("transfer") == 12.5 for r in results)
         statuses = [r.status for r in results]
         assert all(s == "downloaded" for s in statuses)
 

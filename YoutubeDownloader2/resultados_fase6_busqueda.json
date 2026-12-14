@@ -1,0 +1,86 @@
+{
+  "manifest_sha256": "77caff69e0ea3268ef9265f4a546392fc9490c1d8fd9536adc7eb2fa20cc7dc6",
+  "requests": 2,
+  "runs": [
+    {
+      "provider": "decider",
+      "controls": 0,
+      "correct": 0,
+      "album_positive": 0,
+      "album_correct": 0,
+      "album_negative": 0,
+      "album_false_accepts": 0,
+      "questions_controls": 0,
+      "reversed": 2,
+      "order_changes": 0,
+      "captures": 2,
+      "captures_labelled": 1,
+      "captures_for_review": 1,
+      "questions_captures": 16,
+      "capture_choices": [
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Cuán Grande",
+          "selected": null,
+          "expected": null,
+          "candidates": 44,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Marcos Witt",
+          "song": "De Gloria En Gloria",
+          "selected": "E_ryat31qT8",
+          "expected": [
+            "E_ryat31qT8",
+            "4iUEq3VOHos"
+          ],
+          "candidates": 32,
+          "eligible": 5,
+          "previous_filter": "alias_only"
+        }
+      ],
+      "report": "fresh-decider.json"
+    },
+    {
+      "provider": "kev",
+      "controls": 0,
+      "correct": 0,
+      "album_positive": 0,
+      "album_correct": 0,
+      "album_negative": 0,
+      "album_false_accepts": 0,
+      "questions_controls": 0,
+      "reversed": 2,
+      "order_changes": 0,
+      "captures": 2,
+      "captures_labelled": 1,
+      "captures_for_review": 1,
+      "questions_captures": 16,
+      "capture_choices": [
+        {
+          "artist": "Jose Luis Reyes",
+          "song": "Cuán Grande",
+          "selected": null,
+          "expected": null,
+          "candidates": 44,
+          "eligible": 0,
+          "previous_filter": "weak_title"
+        },
+        {
+          "artist": "Marcos Witt",
+          "song": "De Gloria En Gloria",
+          "selected": "E_ryat31qT8",
+          "expected": [
+            "E_ryat31qT8",
+            "4iUEq3VOHos"
+          ],
+          "candidates": 32,
+          "eligible": 5,
+          "previous_filter": "alias_only"
+        }
+      ],
+      "report": "fresh-kev.json"
+    }
+  ]
+}

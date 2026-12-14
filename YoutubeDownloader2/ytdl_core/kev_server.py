@@ -61,8 +61,10 @@ class KevServerManager:
         insist_fused: bool | None = None,
         probe_budget_seconds: float = 20.0,
         on_step: Callable[[str], None] | None = None,
+        low_memory: bool = False,
     ) -> None:
         self.root = root.expanduser()
+        self.low_memory = low_memory
         self.run = run
         self.url = url.rstrip("/")
         self.port = port
@@ -741,7 +743,7 @@ class KevServerManager:
     def _environment(self) -> dict[str, str]:
         """Environment for the Kev server and its installer.
 
-        ``KEV_CUDA_GRAPHS`` is deliberately **not** set. It is tri-state in
+        By default ``KEV_CUDA_GRAPHS`` is inherited. It is tri-state in
         ``kev.checkpoint.LoadOptions.from_env`` -- unset means "let kev.serve
         decide" -- and kev.serve's CUDA default is True, because a serving pass is
         ~2,000 kernel launches and replaying graphs cuts warm latency
@@ -765,6 +767,8 @@ class KevServerManager:
         env["CUDA_VISIBLE_DEVICES"] = "0"
         env["KEV_BACKEND"] = "torch"
         env["KEV_DTYPE"] = "bf16"
+        if self.low_memory:
+            env.update(KEV_CUDA_GRAPHS="0",KEV_PREFIX_CACHE="0")
         if self._fusable is False:
             env["KEV_FUSED"] = "0"
         else:

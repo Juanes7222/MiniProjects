@@ -255,6 +255,13 @@ def evidence(row, artist, song, weights, rule):
         return "different_credit"
     if not (explicit or trusted or credit_match(who, publisher) or named):
         return "unconfirmed_artist"
+    return title_conflict(row, target, weights, rule)
+
+
+def title_conflict(row, target, weights, rule):
+    """Compare parsed titles independently of incomplete historical credits."""
+    main, alias = row["_main_title"], row["_alias"]
+    album = norm(row.get("album") or "")
     wanted, actual = set(target.split()), set(main.split())
 
     def weight(tokens):

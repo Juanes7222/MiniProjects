@@ -352,6 +352,11 @@ class MusicDownloader:
         self._state_writer: Optional[CoalescingStateWriter] = None
         # Items each pipeline stage carried, reported at the end of a batch.
         self._pipeline_stats: dict[str, int] = {}
+        from .reuse import SessionMemo
+
+        self._queries = SessionMemo(capacity=96, ttl=300)
+        if hasattr(type(self.decision_classifier), "recording_batch"):
+            self.decision_classifier.reuse_enabled = self.config.CACHE_ENABLED
 
     # -- shared executors ----------------------------------------------------
 
@@ -542,7 +547,9 @@ class MusicDownloader:
     def _run_stage(self, job: "_SongJob", stage: str) -> bool:
         """Run one stage. False means the song's fate is settled here."""
         start = time.monotonic()
-        job.result.queue_ms[stage] = round((start-job.queued_at)*1000, 2)
+        if stage == "post":
+            stage = "finalize"
+        job.result.queue_ms[stage] = round((start - job.queued_at) * 1000, 2)
         try:
             if stage == "search":
                 return self._stage_select(job)
@@ -554,7 +561,22 @@ class MusicDownloader:
             return False
         finally:
             job.queued_at = time.monotonic()
-            job.result.stage_ms[stage] = round((job.queued_at-start)*1000, 2)
+            job.result.stage_ms[stage] = round((job.queued_at - start) * 1000, 2)
+
+    def _usage(self):
+        stats = {"query_" + k: v for k, v in self._queries.stats().items()}
+        if hasattr(type(self.decision_classifier), "recording_batch"):
+            telemetry = self.decision_classifier.telemetry()
+            for key in (
+                "requests",
+                "tokens",
+                "questions_sent",
+                "questions_saved",
+                "cache_hits",
+                "joined",
+            ):
+                stats["model_" + key] = telemetry.get(key, 0)
+        return stats
 
     def download_batch(
         self,
@@ -582,6 +604,10 @@ class MusicDownloader:
         self.config.ARTIST_REPERTOIRE = {normalize_title(a): list(lst or []) for a, lst in songs.items()}
         pairs = [(a, s) for a, lst in songs.items() for s in lst if lst]
         self.events.on_session_start(len(pairs))
+        from . import performance
+
+        admission = None
+        previous_usage = self._usage()
         artist_counts = dict(Counter(artist for artist, _ in pairs))
         state = load_state(output_dir, self.config.STATE_FILE)
         state_lock = threading.Lock()
@@ -674,12 +700,31 @@ class MusicDownloader:
                 )
                 self._prime_catalogs(jobs)
                 specs = self._pipeline_specs()
+                if self.config.ADAPT_WORKERS:
+                    admission = performance.Admission(
+                        specs,
+                        gpu=bool(self.use_decider or self.use_kev or self.config.AUDIO_MODELS),
+                    )
 
                 def _make_stage(name: str):
                     def _run(job: _SongJob):
                         if name == "search" and admit and not admit(job.artist, job.song):
                             return None
-                        if self._run_stage(job, name):
+                        if admission is None:
+                            proceed = self._run_stage(job, name)
+                        else:
+                            before = time.monotonic()
+                            with admission.slot(name, stop):
+                                if stop.is_set():
+                                    return None
+                                delay = time.monotonic() - before
+                                if delay >= 0.001:
+                                    job.result.queue_ms["throttle"] = round(
+                                        job.result.queue_ms.get("throttle", 0) + delay * 1000, 2
+                                    )
+                                    job.queued_at += delay
+                                proceed = self._run_stage(job, name)
+                        if proceed:
                             return job
                         # Settled here -- downloaded, or failed, or skipped. Every
                         # song produces exactly one result however it ends, so it
@@ -706,6 +751,8 @@ class MusicDownloader:
         finally:
             # Flush synchronously before anything else: the caller reads this file
             # as soon as download_batch returns.
+            if admission:
+                admission.close()
             writer.flush()
             writer.close()
             self._report_decision_telemetry(writer)
@@ -715,7 +762,29 @@ class MusicDownloader:
         elapsed = time.monotonic() - start
         # Deterministic order, regardless of which stage happened to finish first.
         ordered = [slots[job.key] for job in jobs if job.key in slots]
-        for name in ("search", "catalog", "retrieval", "ranking", "inference", "verify", "fingerprint", "download", "post"):
+        if ordered and self.config.PERFORMANCE_HISTORY:
+            try:
+                usage = {k: v - previous_usage.get(k, 0) for k, v in self._usage().items()}
+                usage["cached_pools"] = sum(bool(r.selection_trace.get("cached")) for r in ordered)
+                summary = performance.summarize(
+                    ordered, elapsed, self.decision_provider, admission, usage
+                )
+                performance.record(output_dir, summary)
+            except Exception as exc:
+                self.events.on_warn(f"No se pudo registrar el rendimiento del lote · {exc}")
+        for name in (
+            "search",
+            "catalog",
+            "retrieval",
+            "ranking",
+            "inference",
+            "verify",
+            "fingerprint",
+            "audio",
+            "download",
+            "finalize",
+            "throttle",
+        ):
             delays = sorted(r.stage_ms[name] for r in ordered if name in r.stage_ms)
             if delays:
                 self.events.on_info(f"{name} (ms) p50={delays[(len(delays)-1)//2]:.1f} p95={delays[(95*len(delays)+99)//100-1]:.1f}")
@@ -1006,6 +1075,41 @@ class MusicDownloader:
             writer.flush()
             writer.close()
             self._state_writer = None
+
+    def download_selected(self, artist, song, entry, output_dir, fmt="mp3", quality="192"):
+        """Verify and fetch exactly one explicit choice into a private staging directory."""
+        folder = Path(output_dir)
+        if any(folder.iterdir()):
+            raise ValueError("Expected an empty staging directory")
+        job = _SongJob(
+            artist=artist,
+            song=song,
+            output_dir=folder,
+            fmt=fmt,
+            quality=quality,
+            skip_existing=False,
+            state={"downloads": {}},
+            state_lock=threading.Lock(),
+            stop_event=threading.Event(),
+            seen=set(),
+            seen_lock=threading.Lock(),
+            artist_counts={artist: 1},
+        )
+        job.best = entry
+        job.url = entry["webpage_url"]
+        job.dur_s = int(entry.get("duration") or 0)
+        self._adopt_candidate(job.result, entry)
+        job.result.fallback_used = False
+        job.result.initial_candidate_id = media_id(entry)
+        job.result.selection_method = "manual"
+        job.result.candidates_ranked = 1
+        try:
+            for stage in ("verify", "download", "post"):
+                if not self._run_stage(job, stage):
+                    break
+            return job.result
+        finally:
+            self._close_executors()
 
     def _process_song(
         self,
@@ -1308,18 +1412,38 @@ class MusicDownloader:
             channel_url=channel_url_for(best),
         )
 
+    def _uses_audio(self, artist, song):
+        return bool(
+            self.config.AUDIO_MODELS
+            or self.config.SELECTION_RULES.get(rule_key(artist, song), {}).get("reference_audio")
+        )
+
     def _inspect_audio(self, entry, partial, artist, song):
-        from .acoustic import inspect_local, conflict, compare_reference
+        from .acoustic import inspect_local, conflict
+        from .audio_match import compare_files
+
+        started = time.monotonic()
+        evidence = {}
         try:
-            evidence = inspect_local(partial, self.config.AUDIO_MODELS, self.config.AUDIO_PYTHON)
             rule = self.config.SELECTION_RULES.get(rule_key(artist, song), {})
             if rule.get("reference_audio"):
-                evidence["fingerprint_distance"] = compare_reference(partial, rule["reference_audio"])
-            reason = conflict(evidence, song, rule, self.config.AUDIO_LANGUAGE)
+                evidence.update(
+                    compare_files(partial, rule["reference_audio"], cache=self.config.CACHE_ENABLED)
+                )
+            reason = ""
+            if evidence and evidence["verdict"] != "match":
+                reason = "Local reference fingerprint not confirmed"
+            elif self.config.AUDIO_MODELS:
+                evidence.update(
+                    inspect_local(partial, self.config.AUDIO_MODELS, self.config.AUDIO_PYTHON)
+                )
+                reason = conflict(evidence, song, rule, self.config.AUDIO_LANGUAGE)
             entry["_audio_evidence"] = dict(evidence, reason=reason)
         except Exception as exc:
             self.events.on_warn(f"Local audio check unavailable: {exc}")
-            entry["_audio_evidence"] = {"reason": "Local audio check unavailable"}
+            entry["_audio_evidence"] = dict(evidence, reason="Local audio check unavailable")
+        finally:
+            entry["_audio_evidence"]["elapsed_ms"] = round((time.monotonic() - started) * 1000, 2)
 
     def _check_audio(self, entry, url, artist, song, output_dir):
         if "_audio_evidence" not in entry:
@@ -1391,11 +1515,7 @@ class MusicDownloader:
         """
         tried: set[str] = set()
         candidates = [best] + [entry for entry, _, _ in (ranked or [])]
-        if not self.config.AUDIO_MODELS and self.config.SELECTION_RULES.get(
-            rule_key(artist, song), {}
-        ).get("reference_audio"):
-            result.decision_needs_review = True
-            return None, "Local reference requires --audio-models", None
+        uses_audio = self._uses_audio(artist, song)
         last_error = ""
         unverified_alternate = False
 
@@ -1438,8 +1558,11 @@ class MusicDownloader:
                     f"{entry.get('title') or entry_url} (score {entry.get('_composite_score', 0)})"
                 )
 
-            if self.config.AUDIO_MODELS:
+            if uses_audio:
                 evidence = self._check_audio(entry, entry_url, artist, song, output_dir)
+                result.stage_ms["audio"] = result.stage_ms.get("audio", 0) + evidence.get(
+                    "elapsed_ms", 0
+                )
                 if evidence.get("reason"):
                     result.decision_needs_review = True
                     if index == 0:
@@ -1467,6 +1590,7 @@ class MusicDownloader:
                 self.cookies_browser,
                 self.cookies_file,
                 self.proxy,
+                getattr(result, "stage_ms", None),
             )
             if dl_file is not None:
                 if fingerprint is not None:
@@ -1498,6 +1622,47 @@ class MusicDownloader:
                 and float(entry.get("_decision_probability") or 0) >= self.decision_threshold
             )
         return entry.get("_composite_score", 0) >= self.score_threshold
+
+    def _resolve_by_audio(self, ranked, artist, song, folder, result, stop):
+        """Compare close releases with an explicit reference before the model decides."""
+        started = time.monotonic()
+        matched = []
+        checks = []
+        for entry, score, _ in ranked:
+            if stop.is_set() or len(checks) >= 3 or score < self.score_threshold:
+                break
+            if (
+                not entry.get("_release_conflict")
+                or entry.get("_review_reason")
+                or entry.get("_role_risk")
+            ):
+                continue
+            url = entry.get("webpage_url") or entry.get("url")
+            if not url:
+                continue
+            evidence = self._check_audio(entry, url, artist, song, folder)
+            checks.append(
+                dict(
+                    id=media_id(entry),
+                    verdict=evidence.get("verdict", "unavailable"),
+                    distance=evidence.get("fingerprint_distance"),
+                )
+            )
+            if evidence.get("verdict") == "match" and not evidence.get("reason"):
+                entry["_release_conflict"] = False
+                entry["_edition_risk"] = entry.get("_risk_before_release", True)
+                matched.append(entry)
+            else:
+                entry["_review_reason"] = "reference_not_confirmed"
+        result.stage_ms["reference"] = round((time.monotonic() - started) * 1000, 2)
+        result.selection_trace["audio_checks"] = checks
+        # Preserve independent vetoes and require the model to evaluate only matches.
+        for entry, _, _ in ranked:
+            if not any(entry is candidate for candidate in matched) and not entry.get(
+                "_review_reason"
+            ):
+                entry["_review_reason"] = "reference_not_confirmed"
+        return matched[0] if matched else None
 
     def _search_and_select(
         self,
@@ -1553,6 +1718,13 @@ class MusicDownloader:
         self.events.on_search_start(artist, song, "parallel sources")
         notes: list[str] = []
         opts["catalog_notes"] = notes
+        opts.update(
+            query_memo=self._queries if self.config.CACHE_ENABLED else None,
+            search_trace=result.selection_trace,
+            min_duration=self.min_duration,
+            max_duration=self.max_duration,
+            score_threshold=self.score_threshold,
+        )
         search_kwargs = {"executor": executor} if executor is not None else {}
         started = time.monotonic()
         result.decision_id = uuid4().hex
@@ -1585,6 +1757,13 @@ class MusicDownloader:
                 self.channel_trust if self.channel_search else None,
             )
             result.stage_ms["ranking"] = round((time.monotonic() - started) * 1000, 2)
+            if (
+                not found
+                and ranked
+                and ranked[0][0].get("_release_conflict")
+                and rule.get("reference_audio")
+            ):
+                found = self._resolve_by_audio(ranked, artist, song, output_dir, result, stop_event)
             has_sel = hasattr(self.events, "selector_fn") and callable(self.events.selector_fn)
             has_con = hasattr(self.events, "confirm_fn") and callable(self.events.confirm_fn)
             if not ranked:
@@ -1703,7 +1882,10 @@ class MusicDownloader:
                 self.events.on_no_results(artist, song, s)
         if ranked:
             from .active_review import capture_competition
+            from .adaptive import trace_selection
+
             capture_competition(ranked)
+            result.selection_trace.update(trace_selection(ranked, best, self.score_threshold))
             self._log_decision_calibration(
                 artist, song, ranked, best, result.reason or result.selection_method, result.decision_id
             )
@@ -1794,7 +1976,7 @@ class MusicDownloader:
                         song,
                         output_dir,
                         expected_duration=int(result.duration_seconds or 0) or None,
-                        **({"audio_entry": best} if self.config.AUDIO_MODELS else {}),
+                        **({"audio_entry": best} if self._uses_audio(artist, song) else {}),
                     )
                     result.recording_id = ids[0] if ids else None
                 finally:
@@ -1894,7 +2076,11 @@ class MusicDownloader:
                         verified, confidence, title, recording_ids[0] if recording_ids else None
                     ),
                 )
-                if audio_entry is not None and (verified or confidence < self.config.FINGERPRINT_MIN_CONFIDENCE):
+                if (
+                    audio_entry is not None
+                    and "_audio_evidence" not in audio_entry
+                    and (verified or confidence < self.config.FINGERPRINT_MIN_CONFIDENCE)
+                ):
                     self._inspect_audio(audio_entry, partial, artist, song)
                 return verified, confidence, title, label, recording_ids[0] if recording_ids else None
         finally:
@@ -1922,26 +2108,25 @@ class MusicDownloader:
         result.composite_score = entry.get("_composite_score", result.composite_score)
         result.score_breakdown = entry.get("_score_breakdown", result.score_breakdown)
         MusicDownloader._copy_decision(result, entry)
+        if result.selection_trace:
+            from .adaptive import trace_selection
+
+            replacement = trace_selection([], entry, 0)
+            for field in ("selected", "source", "editions", "competition", "signals", "basis"):
+                result.selection_trace.pop(field, None)
+                if field in replacement:
+                    result.selection_trace[field] = replacement[field]
+            result.selection_trace["basis"] = "sustitución tras verificación o descarga"
         result.fallback_used = True
         return entry
 
     @staticmethod
     def _copy_decision(result: "DownloadResult", entry: dict) -> None:
         """Move a decision model's verdict from a candidate entry onto the result."""
-        from .learned import FEATURES, features
+        from .learned import selection_snapshot
 
-        result.selection_snapshot = None
+        result.selection_snapshot = selection_snapshot(entry)
         result.audio_evidence = entry.get("_audio_evidence")
-        if media_id(entry) and "_main_title" in entry and not entry.get("_confirmed"):
-            result.selection_snapshot = {
-                "media": f"{platform(entry)}:{media_id(entry)}",
-                "features": dict(zip(FEATURES, features(entry), strict=True)),
-                "competition": entry.get("_competition"),
-                "provider": entry.get("_decision_provider", "heuristic"),
-                "model": entry.get("_decision_model"),
-                "contract": entry.get("_decision_contract"),
-                "score": entry.get("_decision_score"),
-            }
         result.decision_provider = str(
             entry.get("_decision_provider") or result.decision_provider
         ).lower()
@@ -2120,6 +2305,9 @@ class MusicDownloader:
 
     def _needs_review(self, result: "DownloadResult") -> bool:
         """Whether a human should look at this pick before trusting it."""
+        competition = result.selection_trace.get("competition", {})
+        if competition.get("disagreement") or (result.audio_evidence or {}).get("reason"):
+            return True
         if result.decision_threshold is None or result.decision_probability is None:
             return False
         if result.decision_failed_gates or not result.decision_stable:

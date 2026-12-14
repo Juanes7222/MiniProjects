@@ -26,6 +26,23 @@ def features(entry: dict) -> list[float]:
     ]
 
 
+def selection_snapshot(entry: dict) -> dict | None:
+    """Keep the evidence from before a human decision, independent of the eventual winner."""
+    from .matching import media_id, platform
+
+    if not media_id(entry) or "_main_title" not in entry or entry.get("_confirmed"):
+        return None
+    return {
+        "media": f"{platform(entry)}:{media_id(entry)}",
+        "features": dict(zip(FEATURES, features(entry), strict=True)),
+        "competition": entry.get("_competition"),
+        "provider": entry.get("_decision_provider", "heuristic"),
+        "model": entry.get("_decision_model"),
+        "contract": entry.get("_decision_contract"),
+        "score": entry.get("_decision_score"),
+    }
+
+
 def load_ranker(path: Path) -> dict:
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):

@@ -78,6 +78,9 @@ def _explicit_source_options(argv: list[str] | None) -> set[str]:
         "--data": "data",
         "--url": "url",
         "--retry": "retry",
+        "--audit-library": "audit_library",
+        "--compare-audio": "compare_audio",
+        "--performance": "performance",
     }
     tokens = list(argv) if argv is not None else sys.argv[1:]
     return {
@@ -127,6 +130,29 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
     src = p.add_mutually_exclusive_group()
     src.add_argument("--file", metavar="PATH", type=Path)
+    src.add_argument(
+        "--compare-audio",
+        metavar=("FILE", "REFERENCE"),
+        type=Path,
+        nargs=2,
+        help="Compare two local audio files with Chromaprint",
+    )
+    src.add_argument(
+        "--performance",
+        action="store_true",
+        help="Show recent batch timings and reviewed precision",
+    )
+    p.add_argument(
+        "--fixed-workers", action="store_true", help="Keep the configured concurrency fixed"
+    )
+    p.add_argument(
+        "--no-performance-history", action="store_true", help="Do not store batch metrics"
+    )
+    src.add_argument(
+        "--audit-library",
+        action="store_true",
+        help="Write a local selection_audit.json for the existing download state",
+    )
     src.add_argument("--data", metavar="JSON_STR")
     src.add_argument(
         "--url",
@@ -433,6 +459,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Seconds to wait for Kev startup (default: %(default)s).",
     )
     p.add_argument(
+        "--kev-low-memory",
+        action="store_true",
+        help="Disable CUDA graphs and prefix caching on a newly launched Kev server",
+    )
+    p.add_argument(
         "--kev-skip-update",
         action="store_true",
         help="Do not pull the latest Kev repository changes.",
@@ -726,10 +757,28 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
         explicit_sources = _explicit_source_options(argv)
         if explicit_sources:
-            for option in ("file", "data", "url", "retry"):
+            for option in (
+                "file",
+                "data",
+                "url",
+                "retry",
+                "audit_library",
+                "compare_audio",
+                "performance",
+            ):
                 settings.pop(option, None)
         profile_sources = [
-            option for option in ("file", "data", "url", "retry") if settings.get(option)
+            option
+            for option in (
+                "file",
+                "data",
+                "url",
+                "retry",
+                "audit_library",
+                "compare_audio",
+                "performance",
+            )
+            if settings.get(option)
         ]
         if len(profile_sources) > 1:
             p.error(
@@ -752,9 +801,31 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.retry and (args.verify or args.repair or args.review):
         p.error("--retry cannot be combined with --verify, --repair, or --review")
 
-    sources = [args.file, args.data, args.url, args.retry]
+    if (args.audit_library or args.performance or args.compare_audio) and (
+        args.tui
+        or args.verify
+        or args.repair
+        or args.review
+        or args.dry_run
+        or args.interactive
+        or args.select
+        or args.update_json
+        or args.decider
+        or args.kev
+        or args.jev
+    ):
+        p.error("Offline reports and comparisons cannot be combined with another operation")
+    sources = [
+        args.file,
+        args.data,
+        args.url,
+        args.retry,
+        args.audit_library,
+        args.compare_audio,
+        args.performance,
+    ]
     if sum(source is not None and source is not False for source in sources) != 1:
-        p.error("exactly one of --file, --data, --url, or --retry is required")
+        p.error("Choose one source, --audit-library, --performance or --compare-audio")
 
     if args.url:
         if args.audio_models:
@@ -780,6 +851,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         p.error("--review-only-suspects requires --review")
     if args.review and (args.verify or args.repair):
         p.error("--review cannot be combined with --verify or --repair")
+    if args.kev_low_memory and not args.kev:
+        p.error("--kev-low-memory requires --kev")
     if not 1 <= args.kev_port <= 65535:
         p.error("--kev-port must be between 1 and 65535")
     if not 1 <= args.decider_port <= 65535:

@@ -50,9 +50,26 @@ def _record_gap(row, runner, field):
 def priority(cand):
     entry = cand["entry"]
     snapshot = entry.get("selection_snapshot") or {}
-    competition = snapshot.get("competition") or {}
+    competition = (
+        snapshot.get("competition") or (entry.get("selection_trace") or {}).get("competition") or {}
+    )
     reasons = []
     score = 0.0
+    audit = cand.get("audit") or {}
+    codes = set(audit.get("codes", []))
+    reasons.extend(audit.get("reasons", []))
+    if codes & {"pinned_mismatch", "changed_id", "user_rejected", "model_veto"}:
+        score += 5
+    if codes & {"duplicate_audio", "duplicate_media"}:
+        score += 3
+    if codes - {
+        "unresolved",
+        "audio_conflict",
+        "fingerprint_conflict",
+        "duplicate_media",
+        "duplicate_audio",
+    }:
+        score += 2
     if (entry.get("fingerprint_confidence") or 0) >= 0.6 and not entry.get("fingerprint_verified"):
         score += 4
         reasons.append("conflicto de huella")
@@ -84,13 +101,32 @@ def priority(cand):
         if distance < 0.10:
             score += 1 - distance * 10
             reasons.append("cerca del umbral")
-    return score, reasons
+    return score, list(dict.fromkeys(reasons))
+
+
+def _channel(entry):
+    return entry.get("channel_id") or (entry.get("channel_url") or "").rstrip("/").split("/")[-1]
+
+
+def expected_gain(good, bad):
+    """Expected reduction in Beta(1,1) posterior variance after one human answer."""
+    total = good + bad + 2
+    p = (good + 1) / total
+    return p * (1 - p) / (total + 1) ** 2
 
 
 def prioritize(candidates, rules):
     seen = Counter()
+    labels = Counter()
     for key, rule in rules.items():
-        seen[key.split("::", 1)[0]] += len(rule.get("accept", [])) + len(rule.get("reject", []))
+        artist = key.split("::", 1)[0]
+        for kind in ("accept", "reject"):
+            seen[artist] += len(rule.get(kind, []))
+            for code in set(rule.get(kind, [])):
+                channel = rule.get("feedback_channels", {}).get(code)
+                if channel:
+                    labels[artist, channel, kind] += 1
+    volume = Counter((norm(c["artist"]), _channel(c["entry"])) for c in candidates if c["path"])
     queue = []
     for c in candidates:
         row = c["entry"]
@@ -99,7 +135,16 @@ def prioritize(candidates, rules):
         rule = rules.get(key, {})
         reviewed = media in rule.get("accept", []) or media in rule.get("reject", [])
         score, reasons = priority(c)
-        queue.append(dict(c, priority=score, reasons=reasons, reviewed=reviewed))
+        a, channel = norm(c["artist"]), _channel(row)
+        gain = 0.0
+        if channel and not reviewed and volume[a, channel] > 1:
+            gain = 36 * expected_gain(labels[a, channel, "accept"], labels[a, channel, "reject"])
+            score += gain * min(1.5, log2(volume[a, channel]))
+            if gain >= 0.5:
+                reasons.append("canal frecuente con pocas correcciones")
+        queue.append(
+            dict(c, priority=score, reasons=reasons, reviewed=reviewed, channel_gain=round(gain, 4))
+        )
     queue.sort(key=lambda c: (not c["path"], c["reviewed"], -c["priority"], c["key"]))
     # Discount repeated artists while preserving urgent conflicts and all queue entries.
     turns = Counter()

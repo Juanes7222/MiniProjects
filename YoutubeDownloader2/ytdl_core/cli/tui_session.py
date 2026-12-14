@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import time
+import uuid
 from contextlib import suppress
 from pathlib import Path
 
@@ -14,6 +16,7 @@ from rich.console import Console
 from ..active_review import prioritize
 from ..editions import unresolved
 from ..json_io import write_json_atomic
+from ..library_audit import audit_entries
 from ..matching import media_id, platform
 from ..reports import export_report, update_json_file
 from ..retry_queue import record_retry_queue
@@ -32,7 +35,8 @@ def run_batch(args, config, dl, events, songs, retry=False):
                         return
                     events.on_search_start(artist, song, "")
                     try:
-                        found, ranked, notes = preview_search(artist, song, args, config)
+                        trace: dict = {}
+                        found, ranked, notes = preview_search(artist, song, args, config, trace)
                         events.on_candidates_scored(artist, song, ranked)
                         data = dict(
                             status="unmatched",
@@ -52,6 +56,7 @@ def run_batch(args, config, dl, events, songs, retry=False):
                                 heuristic_score=found.get("_composite_score"),
                                 final_candidate_id=media_id(found),
                             )
+                        data["selection_trace"] = trace
                     except Exception as error:
                         data = dict(status="failed", reason=str(error))
                     events.messages.put(("result", (artist, song), data))
@@ -98,7 +103,13 @@ def library(args, config, songs):
         tuple(key.split("::", 1)): row for key, row in state["downloads"].items() if "::" in key
     }
     pending = _build_candidates(
-        state, args.output, args.format, songs, args.review_only_suspects, migrate=False
+        state,
+        args.output,
+        args.format,
+        songs,
+        args.review_only_suspects,
+        migrate=False,
+        audit=audit_entries(state, config.SELECTION_RULES),
     )
     if args.active_review:
         pending = prioritize(pending, config.SELECTION_RULES)
@@ -135,22 +146,30 @@ class History:
     """Store only display fields. Never serialize complete source responses or command arguments."""
 
     FIELDS = set(
-        """status matched_title source_title source channel final_candidate_id
+        """status matched_title source_title source channel final_candidate_id selection_trace
         decision_provider decision_probability decision_dimensions decision_failed_gates
         decision_needs_review decision_threshold acceptance_probability fingerprint_label
-        fingerprint_verified human_verified stage_ms queue_ms heuristic_score score_breakdown
+        fingerprint_verified human_verified stage_ms queue_ms heuristic_score score_breakdown audio_evidence
         heuristic_breakdown duration_seconds album year""".split()
     )
 
     def __init__(self, folder: Path):
         self.db: sqlite3.Connection | None = None
         self.error = ""
+        self.batch = ""
         try:
             folder.mkdir(parents=True, exist_ok=True)
             self.db = sqlite3.connect(folder / ".ytdl-history.sqlite3", timeout=0.2)
             self.db.execute("""CREATE TABLE IF NOT EXISTS attempts (
                 id INTEGER PRIMARY KEY, created INTEGER, artist TEXT, song TEXT,
                 mode TEXT, status TEXT, detail TEXT)""")
+            self.db.executescript("""
+                CREATE TABLE IF NOT EXISTS preferences (name TEXT PRIMARY KEY, value TEXT);
+                CREATE TABLE IF NOT EXISTS remaining (
+                    batch TEXT, artist TEXT, song TEXT, pid INTEGER, fmt TEXT,
+                    PRIMARY KEY(batch,artist,song));
+                CREATE INDEX IF NOT EXISTS by_song ON attempts(artist,song,id);
+            """)
         except (OSError, sqlite3.Error) as e:
             self.disable(e)
 
@@ -160,9 +179,74 @@ class History:
 
     def close(self):
         if self.db:
+            if self.batch:
+                with suppress(sqlite3.Error), self.db:
+                    self.db.execute("UPDATE remaining SET pid=0 WHERE batch=?", (self.batch,))
             with suppress(sqlite3.Error):
                 self.db.close()
             self.db = None
+
+    def preference(self, name, value=None):
+        if self.db:
+            try:
+                if value is not None:
+                    with self.db:
+                        self.db.execute(
+                            "INSERT OR REPLACE INTO preferences VALUES(?,?)",
+                            (name, json.dumps(value)),
+                        )
+                item = self.db.execute(
+                    "SELECT value FROM preferences WHERE name=?", (name,)
+                ).fetchone()
+                if item:
+                    return json.loads(item[0])
+            except (sqlite3.Error, ValueError) as error:
+                self.disable(error)
+        return None
+
+    def begin(self, pairs, fmt, resume=None):
+        if not self.db:
+            if resume:
+                raise ValueError("Historial inaccesible")
+            return
+        token = resume or uuid.uuid4().hex
+        try:
+            with self.db:
+                if resume:
+                    current = self.db.execute(
+                        "UPDATE remaining SET pid=? WHERE batch=? AND pid=?",
+                        (os.getpid(), resume[0], resume[1]),
+                    )
+                    if current.rowcount != len(pairs):
+                        raise ValueError("La sesión cambió o ya está en uso.")
+                    token = resume[0]
+                else:
+                    self.db.executemany(
+                        "INSERT INTO remaining VALUES(?,?,?,?,?)",
+                        ((token, a, s, os.getpid(), fmt) for a, s in pairs),
+                    )
+            self.batch = token
+        except sqlite3.Error as error:
+            self.disable(error)
+            if resume:
+                raise ValueError("No se pudo recuperar la cola.") from error
+
+    def unfinished(self):
+        import psutil
+
+        if self.db:
+            for batch, pid, fmt in self.db.execute(
+                "SELECT batch,pid,fmt FROM remaining GROUP BY batch,pid,fmt ORDER BY max(rowid) DESC"
+            ):
+                if pid and psutil.pid_exists(pid):
+                    continue
+                items: dict[str, list[str]] = {}
+                for artist, song in self.db.execute(
+                    "SELECT artist,song FROM remaining WHERE batch=? ORDER BY rowid", (batch,)
+                ):
+                    items.setdefault(artist, []).append(song)
+                return (batch, pid), fmt, items
+        return None
 
     def save(self, rows):
         if not self.db or not rows:
@@ -171,7 +255,13 @@ class History:
         def records():
             for (artist, song), mode, row, candidates in rows:
                 item = {k: v for k, v in row.items() if k in self.FIELDS}
-                item["candidates"] = candidates[:20]
+                kept = candidates[:20]
+                selected = row.get("final_candidate_id")
+                if selected and not any(r.get("id") == selected for r in kept):
+                    chosen = next((r for r in candidates[20:] if r.get("id") == selected), None)
+                    if chosen:
+                        kept[-1] = chosen
+                item["candidates"] = kept
                 detail = json.dumps(item, ensure_ascii=False, default=str)
                 detail = re.sub(r'(?i)https?://[^"\s]+', "[enlace]", detail)
                 yield (int(time.time()), artist, song, mode, row["status"], detail)
@@ -179,8 +269,27 @@ class History:
         try:
             with self.db:
                 self.db.executemany("INSERT INTO attempts VALUES(NULL,?,?,?,?,?,?)", records())
+                if self.batch:
+                    self.db.executemany(
+                        "DELETE FROM remaining WHERE batch=? AND artist=? AND song=?",
+                        ((self.batch, *pair) for pair, mode, _, _ in rows if mode == "Descarga"),
+                    )
         except sqlite3.Error as e:
             self.disable(e)
+
+    def choices(self, pair):
+        if self.db:
+            try:
+                rows = self.db.execute(
+                    "SELECT id FROM attempts WHERE artist=? AND song=? ORDER BY id DESC", pair
+                )
+                for (index,) in rows:
+                    choices = self.detail(index).get("candidates")
+                    if choices:
+                        return choices
+            except sqlite3.Error as e:
+                self.disable(e)
+        return []
 
     def recent(self):
         if self.db:

@@ -26,25 +26,12 @@ def fingerprint_distance(first, second):
 
 
 def compare_reference(path, reference):
-    from .fingerprint import find_fpcalc
+    from .audio_match import compare_files
 
-    command = find_fpcalc()
-    if not command:
-        raise ValueError("Missing fpcalc")
-
-    def frames(source):
-        source = Path(source).resolve(strict=True)
-        if not source.is_file():
-            raise ValueError("Expected a local audio file")
-        run = subprocess.run(
-            [command, "-raw", "-json", "-length", "90", str(source)],
-            timeout=30,
-            capture_output=True,
-            check=True,
-        )
-        return json.loads(run.stdout)["fingerprint"]
-
-    return fingerprint_distance(frames(path), frames(reference))
+    report = compare_files(path, reference)
+    if report["verdict"] in {"uncertain", "insufficient"}:
+        return None
+    return report["fingerprint_distance"]
 
 
 def conflict(evidence, song, rule, default_language):

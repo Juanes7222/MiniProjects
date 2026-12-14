@@ -178,6 +178,8 @@ def main():
             timeout_seconds=120,
             max_attempts=1,
         )
+        # Reverse trials must ask the model again, including identical payloads.
+        client.reuse_enabled = False
     rows = []
     try:
         for reverse in (False, True):
@@ -214,6 +216,8 @@ def main():
         if client and hasattr(client, "close"):
             client.close()
     result = {"provider": args.provider, "results": rows}
+    if client:
+        result["transport"] = client.telemetry()
     if args.frozen:
         result["manifest_sha256"] = hashlib.sha256(manifest).hexdigest()
     for kind in ("capture", "controls"):
