@@ -1,0 +1,69 @@
+[
+  {
+    "number": 386,
+    "artist": "Marcos Witt",
+    "song": "De Gloria En Gloria",
+    "previous": {
+      "id": "0O2XfbxNIPc",
+      "title": "De Glória em Glória (De Gloria en Gloria)",
+      "channel": "Marcos Witt Oficial",
+      "duration": 235,
+      "_source": "youtube"
+    },
+    "label": "catalogue",
+    "pool": [
+      {
+        "id": "0O2XfbxNIPc",
+        "title": "De Glória em Glória (De Gloria en Gloria)",
+        "channel": "Marcos Witt Oficial",
+        "duration": 235,
+        "_source": "youtube"
+      },
+      {
+        "id": "4iUEq3VOHos",
+        "title": "De Gloria en Gloria",
+        "artists": [
+          "Marcos Witt"
+        ],
+        "artist_ids": [
+          "UC3mtHD1HICCpqgEfPVN5qoA"
+        ],
+        "album": "Tú y Yo (Remasterizado)",
+        "duration": 234,
+        "_source": "ytmusic_api"
+      },
+      {
+        "id": "E_ryat31qT8",
+        "title": "De Gloria en Gloria",
+        "channel": "Marcos Witt",
+        "artists": [
+          "Marcos Witt"
+        ],
+        "artist_ids": [
+          "UC3mtHD1HICCpqgEfPVN5qoA"
+        ],
+        "album": "Tú y Yo (En Vivo)",
+        "duration": 234,
+        "_source": "ytmusic_api"
+      },
+      {
+        "id": "weT0GESfRbk",
+        "title": "De gloria en gloria",
+        "channel": "Marcos Witt",
+        "artists": [
+          "Marcos Witt"
+        ],
+        "artist_ids": [
+          "UC3mtHD1HICCpqgEfPVN5qoA"
+        ],
+        "album": "Lo Mejor de Instrumentales",
+        "duration": 244,
+        "_source": "ytmusic_api"
+      }
+    ],
+    "expected": [
+      "E_ryat31qT8",
+      "4iUEq3VOHos"
+    ]
+  }
+]

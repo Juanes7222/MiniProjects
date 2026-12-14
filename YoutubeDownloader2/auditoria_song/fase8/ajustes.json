@@ -1,0 +1,80 @@
+[
+  {
+    "number": 530,
+    "artist": "Oscar Ruíz",
+    "song": "Aunque a Veces",
+    "expected": [
+      "j8_M-qDkeDI"
+    ]
+  },
+  {
+    "number": 642,
+    "artist": "Ricardo Quinteros",
+    "song": "Sopla en Mí",
+    "expected": null
+  },
+  {
+    "number": 740,
+    "artist": "Vino Nuevo",
+    "song": "Digno Eres",
+    "expected": [
+      "3YjdiwauuQE"
+    ]
+  },
+  {
+    "number": 908,
+    "artist": "Jaime Murrell",
+    "song": "Todo Mi Corazón",
+    "expected": null
+  },
+  {
+    "number": 909,
+    "artist": "Jaime Murrell",
+    "song": "Adorémosle",
+    "expected": null
+  },
+  {
+    "number": 912,
+    "artist": "Jaime Murrell",
+    "song": "En Tu Presencia",
+    "expected": null
+  },
+  {
+    "number": 918,
+    "artist": "Jaime Murrell",
+    "song": "Déjame Que Te Alabe",
+    "expected": null
+  },
+  {
+    "number": 1135,
+    "artist": "Danilo Montero",
+    "song": "Tú Eres Rey - En Vivo",
+    "expected": [
+      "Ejmni7Ye3Ns"
+    ]
+  },
+  {
+    "number": 1371,
+    "artist": "Los Clarines del Rey",
+    "song": "Rey de Israel",
+    "expected": null
+  },
+  {
+    "number": 1422,
+    "artist": "Los Clarines del Rey",
+    "song": "La Novia Celestial",
+    "expected": null
+  },
+  {
+    "number": 1426,
+    "artist": "Los Clarines del Rey",
+    "song": "Maestro de Galilea",
+    "expected": null
+  },
+  {
+    "number": 1531,
+    "artist": "Hermanos Devia",
+    "song": "Tan Necesario Eres Tú",
+    "expected": null
+  }
+]

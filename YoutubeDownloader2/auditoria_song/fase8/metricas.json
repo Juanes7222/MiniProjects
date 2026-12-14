@@ -1,0 +1,336 @@
+{
+  "phase8": {
+    "sha256": "5850474885e6dc4a017118bcbd7ad08b80aea007ad822c6e84531e76ae7f984d",
+    "candidates": 13175,
+    "groups": {
+      "catalogue": {
+        "n": 95,
+        "before": {
+          "selected": 84,
+          "review": 11,
+          "consulted": 0,
+          "questions": 0,
+          "reversed": 95,
+          "changes": 0,
+          "exact": 49,
+          "other": 35,
+          "top20": 79,
+          "top4": 77
+        },
+        "retrieved": 93,
+        "heuristic": {
+          "selected": 84,
+          "review": 11,
+          "consulted": 0,
+          "questions": 0,
+          "reversed": 95,
+          "changes": 0,
+          "exact": 49,
+          "other": 35,
+          "top20": 79,
+          "top4": 77
+        },
+        "decider": {
+          "selected": 65,
+          "review": 30,
+          "consulted": 94,
+          "questions": 817,
+          "reversed": 95,
+          "changes": 0,
+          "exact": 43,
+          "other": 22,
+          "top20": 79,
+          "top4": 77
+        },
+        "kev": {
+          "selected": 68,
+          "review": 27,
+          "consulted": 94,
+          "questions": 801,
+          "reversed": 95,
+          "changes": 0,
+          "exact": 46,
+          "other": 22,
+          "top20": 79,
+          "top4": 77
+        },
+        "both_models": 60,
+        "heuristic_changes": 0
+      },
+      "capture": {
+        "n": 230,
+        "before": {
+          "selected": 21,
+          "review": 209,
+          "consulted": 0,
+          "questions": 0,
+          "reversed": 230,
+          "changes": 0
+        },
+        "heuristic": {
+          "selected": 21,
+          "review": 209,
+          "consulted": 0,
+          "questions": 0,
+          "reversed": 230,
+          "changes": 0
+        },
+        "decider": {
+          "selected": 8,
+          "review": 222,
+          "consulted": 25,
+          "questions": 119,
+          "reversed": 230,
+          "changes": 0
+        },
+        "kev": {
+          "selected": 12,
+          "review": 218,
+          "consulted": 25,
+          "questions": 115,
+          "reversed": 230,
+          "changes": 0
+        },
+        "both_models": 8,
+        "heuristic_changes": 0
+      }
+    },
+    "transport": {
+      "decider": {
+        "requests": 304,
+        "questions_sent": 1872,
+        "questions_saved": 102,
+        "cache_hits": 0,
+        "joined": 0,
+        "tokens": 275076,
+        "total_latency_ms": 0.0,
+        "mean_latency_ms": 0.0,
+        "max_latency_ms": 0.0,
+        "max_in_flight": 1
+      },
+      "kev": {
+        "requests": 284,
+        "questions_sent": 1832,
+        "questions_saved": 102,
+        "cache_hits": 0,
+        "joined": 0,
+        "tokens": 381952,
+        "total_latency_ms": 153798.9,
+        "mean_latency_ms": 541.5,
+        "max_latency_ms": 2406.8,
+        "max_in_flight": 1
+      }
+    },
+    "duration_check": {
+      "within_5s": 82,
+      "exact": {
+        "before": 49,
+        "heuristic": 49,
+        "decider": 43,
+        "kev": 46
+      }
+    }
+  },
+  "adj": {
+    "sha256": "de73ba26c1ea4961bc3ff79d5fb41617ae41a727df453bf86c1cce8ce35d55b3",
+    "candidates": 507,
+    "groups": {
+      "catalogue": {
+        "n": 3,
+        "heuristic": {
+          "selected": 3,
+          "review": 0,
+          "consulted": 0,
+          "questions": 0,
+          "reversed": 3,
+          "changes": 0,
+          "exact": 3,
+          "other": 0,
+          "top20": 3,
+          "top4": 3
+        },
+        "retrieved": 3,
+        "decider": {
+          "selected": 3,
+          "review": 0,
+          "consulted": 3,
+          "questions": 11,
+          "reversed": 3,
+          "changes": 0,
+          "exact": 3,
+          "other": 0,
+          "top20": 3,
+          "top4": 3
+        },
+        "kev": {
+          "selected": 3,
+          "review": 0,
+          "consulted": 3,
+          "questions": 11,
+          "reversed": 3,
+          "changes": 0,
+          "exact": 3,
+          "other": 0,
+          "top20": 3,
+          "top4": 3
+        },
+        "both_models": 3
+      },
+      "capture": {
+        "n": 9,
+        "heuristic": {
+          "selected": 8,
+          "review": 1,
+          "consulted": 0,
+          "questions": 0,
+          "reversed": 9,
+          "changes": 0
+        },
+        "decider": {
+          "selected": 1,
+          "review": 8,
+          "consulted": 8,
+          "questions": 38,
+          "reversed": 9,
+          "changes": 0
+        },
+        "kev": {
+          "selected": 3,
+          "review": 6,
+          "consulted": 8,
+          "questions": 34,
+          "reversed": 9,
+          "changes": 0
+        },
+        "both_models": 1
+      }
+    },
+    "transport": {
+      "decider": {
+        "requests": 28,
+        "questions_sent": 98,
+        "questions_saved": 0,
+        "cache_hits": 0,
+        "joined": 0,
+        "tokens": 13908,
+        "total_latency_ms": 0.0,
+        "mean_latency_ms": 0.0,
+        "max_latency_ms": 0.0,
+        "max_in_flight": 1
+      },
+      "kev": {
+        "requests": 24,
+        "questions_sent": 90,
+        "questions_saved": 0,
+        "cache_hits": 0,
+        "joined": 0,
+        "tokens": 17774,
+        "total_latency_ms": 8318.8,
+        "mean_latency_ms": 346.6,
+        "max_latency_ms": 509.6,
+        "max_in_flight": 1
+      }
+    }
+  },
+  "witt": {
+    "sha256": "ea529d1c5cdd98b4feae0beb11eb69a477105986ef1f2c4b669ae685634e7489",
+    "candidates": 4,
+    "groups": {
+      "catalogue": {
+        "n": 1,
+        "heuristic": {
+          "selected": 1,
+          "review": 0,
+          "consulted": 0,
+          "questions": 0,
+          "reversed": 1,
+          "changes": 0,
+          "exact": 1,
+          "other": 0,
+          "top20": 1,
+          "top4": 1
+        },
+        "retrieved": 1,
+        "decider": {
+          "selected": 1,
+          "review": 0,
+          "consulted": 1,
+          "questions": 5,
+          "reversed": 1,
+          "changes": 0,
+          "exact": 1,
+          "other": 0,
+          "top20": 1,
+          "top4": 1
+        },
+        "kev": {
+          "selected": 1,
+          "review": 0,
+          "consulted": 1,
+          "questions": 5,
+          "reversed": 1,
+          "changes": 0,
+          "exact": 1,
+          "other": 0,
+          "top20": 1,
+          "top4": 1
+        },
+        "both_models": 1
+      },
+      "capture": {
+        "n": 0,
+        "heuristic": {
+          "selected": 0,
+          "review": 0,
+          "consulted": 0,
+          "questions": 0,
+          "reversed": 0,
+          "changes": 0
+        },
+        "decider": {
+          "selected": 0,
+          "review": 0,
+          "consulted": 0,
+          "questions": 0,
+          "reversed": 0,
+          "changes": 0
+        },
+        "kev": {
+          "selected": 0,
+          "review": 0,
+          "consulted": 0,
+          "questions": 0,
+          "reversed": 0,
+          "changes": 0
+        },
+        "both_models": 0
+      }
+    },
+    "transport": {
+      "decider": {
+        "requests": 2,
+        "questions_sent": 10,
+        "questions_saved": 2,
+        "cache_hits": 0,
+        "joined": 0,
+        "tokens": 1560,
+        "total_latency_ms": 0.0,
+        "mean_latency_ms": 0.0,
+        "max_latency_ms": 0.0,
+        "max_in_flight": 1
+      },
+      "kev": {
+        "requests": 2,
+        "questions_sent": 10,
+        "questions_saved": 2,
+        "cache_hits": 0,
+        "joined": 0,
+        "tokens": 2260,
+        "total_latency_ms": 2746.0,
+        "mean_latency_ms": 1373.0,
+        "max_latency_ms": 2336.1,
+        "max_in_flight": 1
+      }
+    }
+  }
+}

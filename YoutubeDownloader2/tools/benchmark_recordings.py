@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -153,6 +154,8 @@ def main():
     args = parser.parse_args()
     if args.frozen:
         manifest = args.frozen.read_bytes()
+        if manifest.startswith(b"\x1f\x8b"):
+            manifest = gzip.decompress(manifest)
         cases = json.loads(manifest)
     elif args.questions:
         cases = question_controls()

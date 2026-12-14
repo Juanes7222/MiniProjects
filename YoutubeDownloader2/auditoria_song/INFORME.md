@@ -1,5 +1,13 @@
 # Auditoría de song.json
 
+## Actualización del 14 de diciembre de 2026
+
+La [fase 8](fase8/INFORME.md) revisó las 230 pendientes con Decider y Kev locales. Se incorporaron **12 canciones**. La [selección actual](song.verificado.json) tiene **1.325 canciones**, quedan [218 pendientes](pendientes.csv) y se mantienen 10 copias o secciones agrupadas. En el [buscador](index.html) usa «Fase 8» para consultar las nuevas decisiones y sus fuentes.
+
+Los CSV y las dos listas reflejan el estado actual. Las cifras siguientes documentan la segunda revisión y se conservan como punto de comparación.
+
+## Segunda revisión
+
 12 de diciembre de 2026 · [Explorar las canciones](index.html) · [Ver las 378 decisiones](revision_378.csv) · [Pendientes](pendientes.csv) · [Todas las filas](auditoria.csv) · [Repeticiones y agrupaciones](duplicados.csv)
 
 La [lista verificada](song.verificado.json) pasa de **1.168 a 1.313 canciones**. Conserva todas las entradas anteriores e incorpora 145. El archivo de origen tenía 1.553 solicitudes de 38 artistas. La selección resultante tiene 62 claves de artista porque algunas grabaciones se publicaron bajo el nombre de un colaborador o de otra formación.
