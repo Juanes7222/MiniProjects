@@ -1,0 +1,368 @@
+{
+  "sha256": "5850474885e6dc4a017118bcbd7ad08b80aea007ad822c6e84531e76ae7f984d",
+  "phase8": {
+    "catalogue": {
+      "n": 95,
+      "candidates": 3380,
+      "retrieved": 93,
+      "heuristic": {
+        "selected": 84,
+        "review": 11,
+        "consulted": 0,
+        "questions": 0,
+        "order_changes": 0,
+        "exact": 49,
+        "other": 35,
+        "top4": 77,
+        "top20": 79
+      },
+      "decider": {
+        "selected": 65,
+        "review": 30,
+        "consulted": 94,
+        "questions": 817,
+        "order_changes": 0,
+        "exact": 43,
+        "other": 22,
+        "top4": 77,
+        "top20": 79
+      },
+      "kev": {
+        "selected": 68,
+        "review": 27,
+        "consulted": 94,
+        "questions": 801,
+        "order_changes": 0,
+        "exact": 46,
+        "other": 22,
+        "top4": 77,
+        "top20": 79
+      }
+    },
+    "capture": {
+      "n": 230,
+      "candidates": 9795,
+      "heuristic": {
+        "selected": 21,
+        "review": 209,
+        "consulted": 0,
+        "questions": 0,
+        "order_changes": 0
+      },
+      "decider": {
+        "selected": 8,
+        "review": 222,
+        "consulted": 25,
+        "questions": 119,
+        "order_changes": 0
+      },
+      "kev": {
+        "selected": 12,
+        "review": 218,
+        "consulted": 25,
+        "questions": 115,
+        "order_changes": 0
+      }
+    }
+  },
+  "phase9": {
+    "catalogue": {
+      "n": 95,
+      "candidates": 3380,
+      "retrieved": 93,
+      "heuristic": {
+        "selected": 84,
+        "review": 11,
+        "consulted": 0,
+        "questions": 0,
+        "order_changes": 0,
+        "exact": 49,
+        "other": 35,
+        "top4": 88,
+        "top20": 90
+      },
+      "decider": {
+        "selected": 62,
+        "review": 33,
+        "consulted": 94,
+        "questions": 859,
+        "order_changes": 0,
+        "exact": 45,
+        "other": 17,
+        "top4": 88,
+        "top20": 90
+      },
+      "kev": {
+        "selected": 63,
+        "review": 32,
+        "consulted": 94,
+        "questions": 847,
+        "order_changes": 0,
+        "exact": 46,
+        "other": 17,
+        "top4": 88,
+        "top20": 90
+      }
+    },
+    "capture": {
+      "n": 230,
+      "candidates": 9795,
+      "heuristic": {
+        "selected": 21,
+        "review": 209,
+        "consulted": 0,
+        "questions": 0,
+        "order_changes": 0
+      },
+      "decider": {
+        "selected": 7,
+        "review": 223,
+        "consulted": 25,
+        "questions": 123,
+        "order_changes": 0
+      },
+      "kev": {
+        "selected": 12,
+        "review": 218,
+        "consulted": 25,
+        "questions": 117,
+        "order_changes": 0
+      }
+    }
+  },
+  "expanded": {
+    "catalogue": {
+      "n": 95,
+      "candidates": 3390,
+      "retrieved": 95,
+      "heuristic": {
+        "selected": 85,
+        "review": 10,
+        "consulted": 0,
+        "questions": 0,
+        "order_changes": 0,
+        "exact": 52,
+        "other": 33,
+        "top4": 93,
+        "top20": 94
+      },
+      "decider": {
+        "selected": 61,
+        "review": 34,
+        "consulted": 95,
+        "questions": 876,
+        "order_changes": 0,
+        "exact": 50,
+        "other": 11,
+        "top4": 93,
+        "top20": 94
+      },
+      "kev": {
+        "selected": 62,
+        "review": 33,
+        "consulted": 95,
+        "questions": 862,
+        "order_changes": 0,
+        "exact": 51,
+        "other": 11,
+        "top4": 93,
+        "top20": 94
+      }
+    },
+    "capture": {
+      "n": 230,
+      "candidates": 9820,
+      "heuristic": {
+        "selected": 21,
+        "review": 209,
+        "consulted": 0,
+        "questions": 0,
+        "order_changes": 0
+      },
+      "decider": {
+        "selected": 7,
+        "review": 223,
+        "consulted": 25,
+        "questions": 123,
+        "order_changes": 0
+      },
+      "kev": {
+        "selected": 12,
+        "review": 218,
+        "consulted": 25,
+        "questions": 117,
+        "order_changes": 0
+      }
+    }
+  },
+  "paired": {
+    "heuristic": {
+      "gained": [],
+      "lost": [],
+      "pending_changes": [
+        908
+      ]
+    },
+    "decider": {
+      "gained": [
+        90,
+        753
+      ],
+      "lost": [],
+      "pending_changes": [
+        908
+      ]
+    },
+    "kev": {
+      "gained": [],
+      "lost": [],
+      "pending_changes": []
+    }
+  },
+  "paired_expanded": {
+    "heuristic": {
+      "gained": [
+        1029,
+        1034,
+        1096
+      ],
+      "lost": [],
+      "pending_changes": [
+        908
+      ]
+    },
+    "decider": {
+      "gained": [
+        90,
+        274,
+        753,
+        812,
+        1034,
+        1210,
+        1235
+      ],
+      "lost": [],
+      "pending_changes": [
+        908
+      ]
+    },
+    "kev": {
+      "gained": [
+        1034,
+        1210,
+        1219,
+        1235,
+        1240
+      ],
+      "lost": [],
+      "pending_changes": []
+    }
+  },
+  "changed_pools": 26,
+  "new_queries": 6,
+  "adj9": {
+    "catalogue": {
+      "n": 3,
+      "candidates": 121,
+      "retrieved": 3,
+      "heuristic": {
+        "selected": 3,
+        "review": 0,
+        "consulted": 0,
+        "questions": 0,
+        "order_changes": 0,
+        "exact": 3,
+        "other": 0,
+        "top4": 3,
+        "top20": 3
+      },
+      "decider": {
+        "selected": 3,
+        "review": 0,
+        "consulted": 3,
+        "questions": 11,
+        "order_changes": 0,
+        "exact": 3,
+        "other": 0,
+        "top4": 3,
+        "top20": 3
+      },
+      "kev": {
+        "selected": 3,
+        "review": 0,
+        "consulted": 3,
+        "questions": 11,
+        "order_changes": 0,
+        "exact": 3,
+        "other": 0,
+        "top4": 3,
+        "top20": 3
+      }
+    },
+    "capture": {
+      "n": 9,
+      "candidates": 386,
+      "heuristic": {
+        "selected": 8,
+        "review": 1,
+        "consulted": 0,
+        "questions": 0,
+        "order_changes": 0
+      },
+      "decider": {
+        "selected": 0,
+        "review": 9,
+        "consulted": 8,
+        "questions": 42,
+        "order_changes": 0
+      },
+      "kev": {
+        "selected": 3,
+        "review": 6,
+        "consulted": 8,
+        "questions": 36,
+        "order_changes": 0
+      }
+    }
+  },
+  "witt9": {
+    "catalogue": {
+      "n": 1,
+      "candidates": 4,
+      "retrieved": 1,
+      "heuristic": {
+        "selected": 1,
+        "review": 0,
+        "consulted": 0,
+        "questions": 0,
+        "order_changes": 0,
+        "exact": 1,
+        "other": 0,
+        "top4": 1,
+        "top20": 1
+      },
+      "decider": {
+        "selected": 1,
+        "review": 0,
+        "consulted": 1,
+        "questions": 5,
+        "order_changes": 0,
+        "exact": 1,
+        "other": 0,
+        "top4": 1,
+        "top20": 1
+      },
+      "kev": {
+        "selected": 1,
+        "review": 0,
+        "consulted": 1,
+        "questions": 5,
+        "order_changes": 0,
+        "exact": 1,
+        "other": 0,
+        "top4": 1,
+        "top20": 1
+      }
+    }
+  }
+}

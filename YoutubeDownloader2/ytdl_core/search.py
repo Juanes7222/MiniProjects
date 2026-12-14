@@ -15,7 +15,7 @@ from rapidfuzz import fuzz
 from .adaptive import plan_queries
 from .cache import caches
 from .config import Config
-from .matching import compatible_title, credit_match, media_id, platform, rule_key
+from .matching import compatible_title, credit_match, guest, media_id, platform, rule_key
 from .ratelimit import limiters
 from .scorer import rank_results, score_youtube_result  # noqa: F401 — re-exported
 from .utils import normalize_title, strip_featuring
@@ -582,43 +582,132 @@ def global_fusion(results, k, caps):
     return reserved + others[:max(0, sum(caps.values()) - used)]
 
 
+def merge_catalog(rows, tracks, artist, song, k):
+    """Preserve a video's edition; fill a missing featured credit only on a verified ID."""
+    observed = {media_id(r): r for r in rows if platform(r) == "youtube"}
+    enriched = {}
+    extras = []
+    wanted = guest(song)
+    who = normalize_title(artist)
+    for track in tracks:
+        current = observed.get(track["id"])
+        if current:
+            if (
+                current.get("artist_ids")
+                and track.get("artist_ids")
+                and current["artist_ids"][0] != track["artist_ids"][0]
+            ):
+                # Do not replace a conflicting primary artist with the one requested.
+                enriched[track["id"]] = dict(current, _credit_conflict=True)
+                continue
+            duration = current.get("duration")
+            if (
+                duration
+                and track.get("duration")
+                and abs(float(duration) - float(track["duration"])) > 5
+            ):
+                # A music video may be mapped to a different cut in the album.
+                continue
+            raw = current.get("title") or ""
+            base = normalize_title(strip_featuring(track["title"]))
+            plain = normalize_title(raw)
+            if current.get("album") and normalize_title(current["album"]) != normalize_title(
+                track.get("album") or ""
+            ):
+                continue
+            if (
+                wanted
+                and guest(track["title"]) == wanted
+                and not guest(raw)
+                and duration
+                and track.get("duration")
+                and not current.get("_credit_conflict")
+                and (not current.get("artists") or normalize_title(current["artists"][0]) == who)
+                and track.get("artists")
+                and normalize_title(track["artists"][0]) == who
+                and plain in {base, f"{who} {base}", f"{base} {who}"}
+                and base == normalize_title(strip_featuring(song))
+            ):
+                enriched[track["id"]] = dict(current, title=track["title"], _display_title=raw)
+        if not current or not any(
+            h.get("source") == "discography" for h in current.get("_hits", [])
+        ):
+            extras.append(dict(track, _hits=[dict(source="discography", query=song, rank=1)]))
+    original = [enriched.get(media_id(r), r) if platform(r) == "youtube" else r for r in rows]
+    return _dedup_results(original + extras, k), extras
+
+
 def supplement_catalog(rows, artist, song, cfg, opts, cache=True, channel_trust=None):
     rule = cfg.SELECTION_RULES.get(rule_key(artist, song), {})
     local = cfg.ARTIST_INDEX.get(normalize_title(artist))
     if not (local or cfg.DEEP_SEARCH) or rule.get("youtube_id"):
         return rows
-    from .discography import artist_catalog, find_tracks
+    from .discography import artist_catalog, catalog_hint, find_tracks
 
     ranked = rank_results(rows, artist, song, None, cfg, channel_trust=channel_trust)
+    strong = None
     if ranked and ranked[0][1] >= cfg.SCORE_THRESHOLD_REJECT:
         first = ranked[0][0]
-        if first.get("_confirmed") or (
+        if first.get("_confirmed"):
+            return rows
+        if (
             first.get("_artist_credit")
             and first.get("_title_similarity") == 1
             and not first.get("_edition_risk")
         ):
-            return rows
+            if not local or not first.get("album"):
+                return rows
+            strong = first
     for offline in (True, False):
+        if strong and not offline:
+            break
         if (offline and not local) or (not offline and not cfg.DEEP_SEARCH):
             continue
         catalog = local if offline else artist_catalog(artist, cfg, cache=cache)
         tracks, note = find_tracks(catalog, song)
+        if strong:
+            # A release can have distinct music and video IDs. Consult only the
+            # local index and stay on the same title, release and duration.
+            tracks = [
+                t
+                for t in tracks
+                if normalize_title(t["title"]) == normalize_title(song)
+                and normalize_title(t.get("album") or "") == normalize_title(strong["album"])
+                and abs(float(t["duration"]) - float(strong["duration"])) <= 5
+                and t["id"] != media_id(strong)
+            ]
+            if not tracks:
+                return rows
+            note = f"Catalogue alternatives on the same release: {len(tracks)}"
+        if not tracks:
+            clue = catalog_hint(catalog, song, rule.get("album"))
+            if clue and clue["kind"] in {"prefix", "reordered"}:
+                note += f" · Posible título en catálogo: {clue['title']}"
+                # A longer or shorter title is a clue for review, never a replacement.
+                if clue["kind"] == "reordered":
+                    tracks = clue["tracks"]
         if catalog.get("tracks") and not offline:
-            cfg.ARTIST_REPERTOIRE[normalize_title(artist)] = sorted({r["title"] for r in catalog["tracks"]})
+            cfg.ARTIST_REPERTOIRE[normalize_title(artist)] = sorted(
+                {r["title"] for r in catalog["tracks"]}
+            )
         if "catalog_notes" in opts:
             opts["catalog_notes"].append(note)
         if not tracks:
             continue
         if rule.get("album"):
-            tracks = [r for r in tracks if normalize_title(r.get("album") or "") == normalize_title(rule["album"])]
+            tracks = [
+                r
+                for r in tracks
+                if normalize_title(r.get("album") or "") == normalize_title(rule["album"])
+            ]
             if not tracks:
                 continue
-        extra = [dict(r, _hits=[dict(source="discography", query=song, rank=1)]) for r in tracks]
+        rows, extra = merge_catalog(rows, tracks, artist, song, cfg.SEARCH_RRF_K)
         if "capture_catalog" in opts:
             opts["capture_catalog"].extend(extra)
-        rows = _dedup_results(rows + extra, cfg.SEARCH_RRF_K)
         if not cfg.DEEP_SEARCH or any(
-            score >= cfg.SCORE_THRESHOLD_REJECT for _, score, _ in rank_results(rows, artist, song, None, cfg)
+            score >= cfg.SCORE_THRESHOLD_REJECT
+            for _, score, _ in rank_results(rows, artist, song, None, cfg)
         ):
             break
     return rows
@@ -681,6 +770,13 @@ def search_all_sources(
     if threshold is None:
         threshold = cfg.SCORE_THRESHOLD_REJECT
     catalog_recording = mb_data.get("mb_id") if isinstance(mb_data, dict) else None
+    from .discography import catalog_hint
+
+    hint = (
+        catalog_hint(cfg.ARTIST_INDEX.get(normalize_title(artist)), song, catalog_album)
+        if "youtube" in active_sources and not rule.get("youtube_id")
+        else None
+    )
 
     def supplement(rows):
         if "youtube" not in active_sources:
@@ -699,7 +795,8 @@ def search_all_sources(
         opts.pop("query_memo", None)
     if cache and store.enabled:
         key = store.make_key(
-            "rrf-adaptive-v9",
+            "rrf-adaptive-v10",
+            (hint["kind"],hint["title"],hint["album"]) if hint else None,
             catalog_recording,
             threshold,
             opts.get("min_duration"),
@@ -863,7 +960,7 @@ def search_all_sources(
                 channel_trust=channel_trust,
             )
             plan = plan_queries(
-                artist, song, preliminary, threshold, catalog_album, rule, youtube_queries
+                artist, song, preliminary, threshold, catalog_album, rule, youtube_queries, hint
             )
             if plan:
                 more = search_with_variants(

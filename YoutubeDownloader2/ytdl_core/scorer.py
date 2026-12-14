@@ -11,6 +11,7 @@ Two public functions:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Optional
 
@@ -24,7 +25,15 @@ from .config import (
 )
 from .editions import assess_editions, edition_conflict, edition_tags, unresolved
 from .learned import predict
-from .matching import evidence, media_id, platform, rule_key, title_weights
+from .matching import (
+    combined_track,
+    evidence,
+    media_id,
+    platform,
+    rule_key,
+    title_weights,
+    track_with_album_field,
+)
 from .utils import (
     PhraseMatcher,
     normalize_title,
@@ -146,7 +155,7 @@ def score_youtube_result(
 
     entry = result
     raw_title = entry.get("title") or ""
-    title: str = normalize_title(raw_title)
+    title: str = normalize_title(re.sub(r'["“”«»„]', " ", raw_title))
     channel: str = (entry.get("channel") or entry.get("uploader") or "").lower()
     view_count: int = int(entry.get("view_count") or 0)
     result_duration: int = int(entry.get("duration") or 0)
@@ -162,6 +171,14 @@ def score_youtube_result(
     unrequested = title_forbidden - query_forbidden
     if unrequested and not live_descriptor_allowed:
         return -9999, {f"hard_reject_{min(unrequested)}": -9999}
+    if combined_track(raw_title, song, artist):
+        return -9999, {"hard_reject_unrequested_medley": -9999}
+    if (
+        "album" in title.split()
+        and "album" not in song_clean.split()
+        and not track_with_album_field(artist, song, raw_title, result_duration)
+    ):
+        return -9999, {"hard_reject_full_album": -9999}
 
     if is_live_version:
         breakdown["live_version"] = config.LIVE_PENALTY
@@ -227,12 +244,6 @@ def score_youtube_result(
             if trust_bonus:
                 breakdown["trusted_channel"] = trust_bonus
             return sum(breakdown.values()), breakdown
-
-    title_tokens = set(title.split())
-    query_song_tokens = set(song_clean.split())
-
-    if "album" in title_tokens and "album" not in query_song_tokens:
-        return -9999, {"hard_reject_full_album": -9999}
 
     title_no_noise = remove_matching_noise(title)
 

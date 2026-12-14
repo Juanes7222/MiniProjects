@@ -5,17 +5,19 @@ from __future__ import annotations
 import json
 import re
 import threading
+from collections import Counter
 
 from ytmusicapi import YTMusic
 
 from .cache import caches
-from .matching import norm
+from .matching import VERSION_WORDS, combined_track, guest, norm
+from .utils import strip_featuring
 
 # Concurrent songs for an artist should only trigger a single catalogue scan.
 _locks = [threading.Lock() for _ in range(64)]
 _MAX_RELEASES = 40
-_LIVE = re.compile(r"\s*\((?:en vivo|live)\)\s*$", re.I)
-_MEDLEY = re.compile(r"\b(?:medley|popurri)\b")
+_LIVE = re.compile(r"\s*(?:\((?:en vivo|live)\)|[-–—]\s*(?:en vivo|live))\s*$", re.I)
+_MEDLEY = re.compile(r"\b(?:medley|popurri|potpourri)\b")
 
 
 def load_index(path):
@@ -160,7 +162,9 @@ def find_tracks(catalog, song):
             exact.append(row)
         elif norm(_LIVE.sub("", row["title"])) == wanted:
             live.append(row)
-        elif _MEDLEY.search(title) and f" {wanted} " in f" {title} ":
+        elif (_MEDLEY.search(title) and f" {wanted} " in f" {title} ") or combined_track(
+            row["title"], song
+        ):
             medley = f"{row['title']} ({row['id']})"
         if norm(_LIVE.sub("", row.get("album") or "")) == wanted:
             album = row["album"]
@@ -176,3 +180,73 @@ def find_tracks(catalog, song):
     if catalog.get("incomplete"):
         note += " (partial scan)"
     return rows, note
+
+
+def catalog_hint(catalog, song, album=None):
+    """Return a single unambiguous search clue. Never rewrite the request or its rules."""
+    if not catalog or catalog.get("issue"):
+        return None
+    wanted = norm(strip_featuring(song))
+    words = wanted.split()
+    if not words or re.search(r"\s[/+]\s", song):
+        return None
+    guest_name = guest(song)
+    matches = []
+    for row in catalog["tracks"]:
+        if album and norm(row.get("album") or "") != norm(album):
+            continue
+        title = row["title"]
+        if (
+            guest_name
+            and guest(title) != guest_name
+            and not any(norm(name) == guest_name for name in row.get("artists", []))
+        ):
+            continue
+        key = norm(strip_featuring(title))
+        if key == wanted:
+            matches.append((0, key, row))
+            continue
+        base = norm(_LIVE.sub("", strip_featuring(title)))
+        if (
+            _MEDLEY.search(key)
+            or re.search(r"\s[/+]\s", title)
+            or re.search(
+                r"\b(?:split track|backing track|sin voz|pistas?|karaoke|instrumentales?|remaster\w*)\b",
+                norm(title + " " + (row.get("album") or "")),
+            )
+            or re.findall(r"\d+", base) != re.findall(r"\d+", wanted)
+            or set(VERSION_WORDS.findall(base)) != set(VERSION_WORDS.findall(wanted))
+        ):
+            continue
+        actual = base.split()
+        if base == wanted:
+            matches.append((1, base, row))
+        elif min(len(words), len(actual)) >= 2 and not guest_name:
+            if len(words) == len(actual) and Counter(words) == Counter(actual):
+                matches.append((2, base, row))
+            elif len(words) != len(actual):
+                short, long = sorted((words, actual), key=len)
+                if (
+                    len(short) >= 3
+                    and len(long) <= 2 * len(short)
+                    and long[: len(short)] == short
+                    and len(" ".join(short)) >= 10
+                ):
+                    matches.append((3, base, row))
+    if not matches:
+        return None
+    best = min(m[0] for m in matches)
+    choices = [(key, row) for priority, key, row in matches if priority == best]
+    if len({key for key, _ in choices}) != 1:
+        return None
+    tracks = [row for _, row in choices]
+    releases = {norm(r.get("album") or "") for r in tracks}
+    title = min((r["title"] for r in tracks), key=lambda t: (len(t), t))
+    if best == 0 and (len(releases) != 1 or "" in releases) and norm(title) == norm(song):
+        return None
+    return dict(
+        title=title,
+        album=tracks[0].get("album") if len(releases) == 1 else None,
+        kind=("exact", "live", "reordered", "prefix")[best],
+        tracks=tracks,
+    )

@@ -19,8 +19,69 @@ VERSION_WORDS = re.compile(
     r"\b(?:en vivo|live|acoustic|acustic[oa]|karaoke|instrumental|remix|medley|pista|cover|popurri|playback|radio edit)\b"
 )
 _DECORATION = re.compile(
-    r"\b(?:(?:version )?remasterizad[oa](?: \d{4})?|video oficial|audio oficial|official lyric video|video con letra|video lyric|lyric video|lyrics?|con letra|remaster(?:izad[oa])?(?: \d{4})?)\b"
+    r"\b(?:(?:version )?remasterizad[oa](?: \d{4})?|video off?icial|audio oficial|official lyric video|video con letra|video lyric|lyric video|lyrics?|con letra|remaster(?:izad[oa])?(?: \d{4})?)\b"
 )
+_QUOTES = str.maketrans({c: " " for c in '"“”«»„'})
+_HASHTAGS = re.compile(r"(?:\s+#[\w-]+)+\s*$")
+_SEPARATOR = re.compile(r"\s*\|\s*|\s+[-–—]\s+")
+_ALBUM_FIELD = re.compile(r"\s*(?:del\s+)?[áa]lbum(?:\s*:\s*|\s+)\S.*", re.I)
+_FEATURE = re.compile(r"\s+(?:feat(?:uring)?|ft)\.?\s+", re.I)
+
+
+@lru_cache(maxsize=4096)
+def title_fields(artist, title):
+    """Split display fields without discarding any text from the edition/credit checks."""
+    clean = _HASHTAGS.sub("", title.translate(_QUOTES)).strip()
+    parts = _SEPARATOR.split(clean)
+    album_field = len(parts) > 1 and bool(_ALBUM_FIELD.fullmatch(parts[-1]))
+    if album_field:
+        parts.pop()
+    if len(parts) > 1 and norm(parts[-1]) in {
+        "audio",
+        "music video",
+        "video oficial",
+        "video official",
+    }:
+        parts.pop()
+    if (
+        len(parts) >= 3
+        and norm(parts[-2])
+        in {"video oficial", "video official", "official video", "audio oficial"}
+        and re.fullmatch(r"\w+(?: \w+)? (?:live|en vivo)", norm(parts[-1]))
+    ):
+        # Explicit video label followed by a concert series. Its live marker
+        # remains visible on the raw title for scoring and edition comparison.
+        parts = parts[:-2]
+    # An artist-first credit block ends at the field separator, not at the end
+    # of the video title. Never turn a guest into the lead by dropping this block.
+    if len(parts) > 1:
+        lead = _FEATURE.split(parts[0], maxsplit=1)
+        if len(lead) == 2 and norm(lead[0]) == norm(strip_featuring(artist)):
+            parts.pop(0)
+    return " - ".join(parts), album_field
+
+
+def track_with_album_field(artist, song, title, duration):
+    """An explicit track field followed by release metadata, not a whole album."""
+    if not 0 < duration <= 720:
+        return False
+    fields, album_field = title_fields(artist, title)
+    return (
+        album_field
+        and norm(fields) != norm(artist)
+        and title_parts(artist, fields)[0] == norm(strip_featuring(song))
+    )
+
+
+def combined_track(title, song, artist=""):
+    """A slash or plus separating complete titles denotes a combined recording."""
+    if not ("/" in title or "+" in title) or re.search(r"\s+[/+]\s+", song):
+        return False
+    parts = re.split(r"\s+[/+]\s+", title)
+    # A slash is also used between title and performer in upload captions.
+    names = [title_parts(artist, part)[0] for part in parts]
+    titles = [part for part in names if part and part != norm(strip_featuring(artist))]
+    return len(titles) > 1 and norm(song) in titles
 
 
 def platform(row):
@@ -97,20 +158,28 @@ def credit_match(artist, name):
     )
 
 
+@lru_cache(maxsize=4096)
 def title_parts(artist, title):
-    main, alias = title, ""
-    parts = re.fullmatch(r"(.+?)\s*[(]([^()]+)[)]\s*", title)
+    main, _ = title_fields(artist, title)
+    alias = ""
+    parts = re.fullmatch(r"(.+?)\s*[(]([^()]+)[)]\s*", main)
     if parts:
         main, alias = parts.groups()
     main = re.sub(r"\.(?:wmv|mp[34]|avi|flac|wav|m4a)$", "", main.strip(), flags=re.I)
     clean = norm(strip_featuring(main))
-    clean = remove_matching_noise(_DECORATION.sub(" ", clean))
+    clean = " ".join(remove_matching_noise(_DECORATION.sub(" ", clean)).split())
+    clean = re.sub(r" music video$", "", clean)
     who = norm(strip_featuring(artist))
     if who and who in clean:
         clean = re.sub(r"^(?:\d{1,2} (?:19\d\d |20\d\d )?)?(?=" + re.escape(who) + r" )", "", clean)
     if who and clean != who:
         clean = clean.strip().removeprefix(who + " ").removesuffix(" " + who)
         clean = re.sub(r"^\d{1,2} (?:19\d\d |20\d\d )?", "", clean)
+    # Some feeds append the artist and format after the version in brackets.
+    if not alias and re.search(r"\((?:live|en vivo)\)", main, re.I):
+        match = re.fullmatch(r"(.+) (live|en vivo)", clean)
+        if match:
+            clean, alias = match.groups()
     return " ".join(clean.split()), alias.strip()
 
 
@@ -148,9 +217,13 @@ def repertoire_weights(artist, titles):
     return {word: 1 + math.log((len(docs) + 1) / (n + 1)) for word, n in freq.items()}
 
 
-def guest(text):
+def _guest_field(text):
     match = re.search(r"(?:^|\s|[(\[])\s*(?:feat(?:uring)?\.?|ft\.?)\s+([^)\]]+)", text, re.I)
-    return norm(match[1]) if match else ""
+    return _SEPARATOR.split(match[1], maxsplit=1)[0] if match else ""
+
+
+def guest(text):
+    return norm(_guest_field(text))
 
 
 def role_conflict(row, artist, song, rule):
@@ -159,7 +232,10 @@ def role_conflict(row, artist, song, rule):
     requested = guest(song) or guest(artist)
     actual = guest(row.get("title") or "")
     target = norm(strip_featuring(artist))
-    if actual and target == actual:
+    if actual and (
+        target == actual
+        or target in [norm(n) for n in re.split(r",|&", _guest_field(row.get("title") or ""))]
+    ):
         return "guest_only"
     if requested and actual and requested != actual:
         return "different_guest"
@@ -196,6 +272,10 @@ def evidence(row, artist, song, weights, rule):
         main, alias = target, ""
     if norm(strip_featuring(title)) == target:
         main, alias = target, ""
+    if (
+        version := re.match(r"(?:en vivo|live)\b", norm(alias))
+    ) and target == f"{main} {version[0]}":
+        main = target
     channel = norm(row.get("channel") or row.get("uploader") or "")
     who = norm(strip_featuring(artist))
     credit = row.get("artists") or []
@@ -207,7 +287,10 @@ def evidence(row, artist, song, weights, rule):
         .removesuffix(" official")
         .strip()
     )
-    named = bool(who and f" {who} " in f" {norm(title)} ")
+    credit_fields = _HASHTAGS.sub("", title)
+    if title_fields(artist, title)[1]:
+        credit_fields = " ".join(_SEPARATOR.split(credit_fields)[:-1])
+    named = bool(who and f" {who} " in f" {norm(credit_fields)} ")
     trusted = bool(rule.get("channel_id") and row.get("channel_id") == rule["channel_id"])
     row["_validated_channel"] = trusted
     row["_main_title"], row["_alias"] = main, alias
@@ -245,6 +328,8 @@ def evidence(row, artist, song, weights, rule):
         return "backing_album"
     if not target or not main:
         return "missing_title"
+    if combined_track(title, song, artist):
+        return "unrequested_medley"
     if VERSION_WORDS.search(target) and not set(VERSION_WORDS.findall(target)) <= set(
         VERSION_WORDS.findall(norm(title))
     ):

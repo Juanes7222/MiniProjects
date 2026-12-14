@@ -90,7 +90,7 @@ def rejection(row, threshold):
     return None
 
 
-def plan_queries(artist, song, ranked, threshold, album, rule, already):
+def plan_queries(artist, song, ranked, threshold, album, rule, already, hint=None):
     """One additional round, at most two new search strings. Never infer a new artist."""
     eligible = [r for r, score, _ in ranked if score >= threshold and not r.get("_review_reason")]
     top = eligible[0] if eligible else {}
@@ -149,6 +149,15 @@ def plan_queries(artist, song, ranked, threshold, album, rule, already):
     else:
         trigger = "finalistas cercanos" if len(eligible) > 1 else "evidencia limitada"
         candidates.append(base + " álbum")
+    if hint:
+        canonical = hint["title"].replace('"', " ").strip()
+        release = (album or hint.get("album") or "").replace('"', " ").strip()
+        alternative = f'"{canonical}" "{a}"'
+        if release:
+            alternative += f' "{release}"'
+        if norm(alternative.replace('"', "")) not in {norm(q.replace('"', "")) for q in already}:
+            candidates.insert(0, alternative)
+            trigger += " · catálogo"
     candidates.extend([base, base + " audio oficial"])
     seen = {norm(q.replace('"', "")) for q in already}
     queries = []
