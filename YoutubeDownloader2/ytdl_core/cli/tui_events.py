@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from queue import SimpleQueue
 from typing import Any
 
@@ -63,7 +64,7 @@ def snapshot(ranked):
 class TerminalEvents(DownloaderEvents):
     def __init__(self):
         self.messages: SimpleQueue[tuple[str, Pair | None, Any]] = SimpleQueue()
-        self._progress: dict[Pair, tuple[float, float]] = {}
+        self._progress: dict[Pair, list] = {}
         self._lock = threading.Lock()
         self.ready = threading.Event()
         self.ready.set()
@@ -83,8 +84,24 @@ class TerminalEvents(DownloaderEvents):
         self.stage(artist, song, "Verificando" if self.verifying else "Preparando")
         return True
 
+    def emit(self, kind, artist, song, data):
+        key = (artist, song)
+        with self._lock:
+            # A new phase ends coalescing. Never move a transfer across a retry.
+            self._progress.pop(key, None)
+            self.messages.put((kind, key, (time.monotonic(), data)))
+
     def stage(self, artist, song, label):
-        self.messages.put(("stage", (artist, song), label))
+        self.emit("stage", artist, song, label)
+
+    def on_worker_pools(self, caps, total, admission=None):
+        self.messages.put(("pools", None, (caps, total, admission)))
+
+    def on_worker_stage(self, artist, song, name, state="running"):
+        self.emit("worker", artist, song, (name, state))
+
+    def on_search_sources(self, artist, song, names):
+        self.emit("sources", artist, song, tuple(names))
 
     def on_session_start(self, total, is_verify=False):
         self.published.clear()
@@ -97,7 +114,7 @@ class TerminalEvents(DownloaderEvents):
         self.stage(artist, song, f"IA · {provider}")
 
     def on_candidates_scored(self, artist, song, ranked):
-        self.messages.put(("candidates", (artist, song), snapshot(ranked)))
+        self.emit("candidates", artist, song, snapshot(ranked))
 
     def on_verification_status(self, artist, song, score, score_label, fp_label):
         self.stage(artist, song, "Verificando")
@@ -112,16 +129,41 @@ class TerminalEvents(DownloaderEvents):
         self.stage(artist, song, "Descargando")
 
     def on_download_progress(self, artist, song, percent, speed_bps, downloaded_bytes, total_bytes):
+        key = (artist, song)
+        sample = (time.monotonic(), percent or 0, speed_bps or 0, downloaded_bytes, total_bytes)
         with self._lock:
-            self._progress[(artist, song)] = (percent or 0, speed_bps or 0)
+            if key in self._progress:
+                self._progress[key][0] = sample
+            else:
+                self._progress[key] = [sample]
+                self.messages.put(("progress", key, self._progress[key]))
+
+    def read_progress(self, key, packet):
+        with self._lock:
+            if self._progress.get(key) is packet:
+                del self._progress[key]
+            return packet[0]
 
     def take_progress(self):
         with self._lock:
             updates, self._progress = self._progress, {}
-        return updates
+        return {k: packet[0][1:3] for k, packet in updates.items()}
+
+    def on_download_resume(self, artist, song):
+        self.stage(artist, song, "Descargando")
 
     def on_download_retry(self, artist, song, attempt, max_attempts, error, wait_seconds):
-        self.stage(artist, song, f"Reintento {attempt}/{max_attempts}")
+        # Keep raw exceptions (which can contain signed URLs) out of the UI.
+        code = re.search(r"(?i)\b(?:HTTP(?: Error)?[ :]+|status[ =:]+)([45]\d{2})\b", str(error))
+        reason = code[1] if code else ""
+        cause = (
+            "HTTP " + reason
+            if reason
+            else "Tiempo agotado"
+            if "timed out" in str(error).lower()
+            else "Error de descarga"
+        )
+        self.emit("retry", artist, song, (attempt, max_attempts, cause, wait_seconds))
 
     def on_post_check_summary(
         self, artist, song, dur_ok, actual_dur, silence_ratio, silence_checked=True
@@ -141,7 +183,8 @@ class TerminalEvents(DownloaderEvents):
         key = (result.artist, result.song)
         with self._lock:
             self.published.add(key)
-        self.messages.put(("result", key, result.to_dict()))
+            self._progress.pop(key, None)
+        self.messages.put(("result", key, (time.monotonic(), result.to_dict())))
 
     def on_session_complete(self, results, elapsed):
         # Verification returns cached hits without a per-item callback.

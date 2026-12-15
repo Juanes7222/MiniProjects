@@ -154,6 +154,10 @@ def execute_download(
     for attempt in range(1, config.RETRY_ATTEMPTS + 1):
         if stop_event.is_set():
             break
+        if attempt > 1:
+            resume = getattr(events, "on_download_resume", None)
+            if resume:
+                resume(artist, song)
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info_dict = ydl.extract_info(url, download=True)

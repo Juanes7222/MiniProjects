@@ -549,6 +549,9 @@ class MusicDownloader:
         start = time.monotonic()
         if stage == "post":
             stage = "finalize"
+        on_stage = getattr(self.events, "on_worker_stage", None)
+        if on_stage:
+            on_stage(job.artist, job.song, stage)
         job.result.queue_ms[stage] = round((start - job.queued_at) * 1000, 2)
         try:
             if stage == "search":
@@ -706,6 +709,12 @@ class MusicDownloader:
                         gpu=bool(self.use_decider or self.use_kev or self.config.AUDIO_MODELS),
                     )
 
+                observe = getattr(self.events, "on_worker_pools", None)
+                on_stage = getattr(self.events, "on_worker_stage", None)
+                following = {a: b for (a, _), (b, _) in zip(specs, specs[1:])}
+                if observe:
+                    observe(dict(specs), len(jobs), admission)
+
                 def _make_stage(name: str):
                     def _run(job: _SongJob):
                         if name == "search" and admit and not admit(job.artist, job.song):
@@ -713,6 +722,8 @@ class MusicDownloader:
                         if admission is None:
                             proceed = self._run_stage(job, name)
                         else:
+                            if on_stage:
+                                on_stage(job.artist, job.song, name, "admission")
                             before = time.monotonic()
                             with admission.slot(name, stop):
                                 if stop.is_set():
@@ -725,6 +736,8 @@ class MusicDownloader:
                                     job.queued_at += delay
                                 proceed = self._run_stage(job, name)
                         if proceed:
+                            if on_stage and name in following:
+                                on_stage(job.artist, job.song, following[name], "queue")
                             return job
                         # Settled here -- downloaded, or failed, or skipped. Every
                         # song produces exactly one result however it ends, so it
@@ -1716,6 +1729,9 @@ class MusicDownloader:
             result.status = "skipped"
             return best, ranked, src
         self.events.on_search_start(artist, song, "parallel sources")
+        sources_event = getattr(self.events, "on_search_sources", None)
+        if sources_event:
+            opts = {**opts, "_sources_event": lambda names: sources_event(artist, song, names)}
         notes: list[str] = []
         opts["catalog_notes"] = notes
         opts.update(

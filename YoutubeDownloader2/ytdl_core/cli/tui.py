@@ -21,19 +21,24 @@ from ..utils import normalize_title, sanitize_filename
 from .review import _play_clip, _stop_player
 from .tui_detail import details, label
 from .tui_events import Pair, TerminalEvents, plain
+from .tui_workers import FILTER_WAIT, VIEWS as WORKER_VIEWS, Workers, Throughput, clock
 from .tui_session import History, Monitor, feedback, library, run_batch
 
 VIEWS = ("Descargas", "Revisión", "Biblioteca", "Historial", "Ajustes")
-FILTERS = ("Todas", "En curso", "Revisar", "Fallidas", "Listas")
+FILTERS = ("Todas", "En curso", "Revisar", "Fallidas", "Listas", "En espera o sin avance")
 HELP = """1–5     Cambiar de vista
 ↑ ↓     Elegir canción    ·    Tab cambia el foco
 /       Buscar por título, artista, fuente o estado
+W       Todas → En curso → En espera o sin avance → Fallidas
 F       Alternar filtro en la cola
 Intro   Ampliar el detalle    ·    Esc vuelve o limpia
 [ ]     Comparar candidatos    ·    ↑ ↓ desplazan el detalle
 C       Comparación A/B, escuchar, buscar y elegir
 < >     Ajustar el ancho del detalle
 Z       Ampliar tabla    ·    M modo simple    ·    T tema
+El panel indica ocupados/límite, plazas libres, cola y tiempo
+medio por etapa. La IA forma parte de la búsqueda.
+El signo + indica espera media antes de entrar a la etapa.
 P       Pausar la entrada de nuevas canciones
 R       Reintentar una descarga fallida sin reemplazar
 L       Escuchar o detener un fragmento del archivo local
@@ -73,6 +78,7 @@ class Dialog(ModalScreen[bool]):
 class Dashboard(App[None]):
     TITLE = "YTDL"
     BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("w", "workers", "Trabajos"),
         Binding("slash", "find", "Buscar"),
         Binding("c", "compare", "Comparar"),
         Binding("f", "filter", "Filtrar"),
@@ -112,6 +118,7 @@ class Dashboard(App[None]):
     Button:hover, Button:focus { background:$primary 35%; color:$text; border:none; }
     Button.current { color:$background; background:$accent; text-style:bold; }
     #summary { margin:1 2 0 2; height:1; }
+    #workers {margin:0 2; height:1; background:$surface; padding:0 1;}
     #body { height:1fr; padding:0 1; overflow:hidden; }
     #left, #inspect, #log, #settings {
         border:round $primary 50%; border-title-color:$accent; border-title-style:bold;
@@ -170,6 +177,9 @@ class Dashboard(App[None]):
         self.choices: dict[Pair, list] = {}
         self.timeline: dict[Pair, deque] = defaultdict(lambda: deque(maxlen=32))
         self.speed: dict[Pair, float] = {}
+        self.work = Workers()
+        self.throughput = Throughput(time.monotonic())
+        self.baseline = 0
         self.monitor = Monitor()
         self.resources = ""
         self.history = History(args.output)
@@ -216,10 +226,12 @@ class Dashboard(App[None]):
             for i, name in enumerate(VIEWS, 1):
                 yield Button(f"{i}  {name}", id=f"tab{i}")
         yield Static(id="summary")
+        yield Static(id="workers")
         with Horizontal(id="body"):
             with Vertical(id="left"):
                 yield Input(placeholder="Buscar canción, artista o estado…", id="search")
                 yield DataTable(id="list", cursor_type="row", zebra_stripes=True)
+                yield DataTable(id="subset", cursor_type="row", zebra_stripes=True)
                 yield Static(id="empty")
             with VerticalScroll(id="inspect"):
                 yield Static(id="text")
@@ -242,7 +254,12 @@ class Dashboard(App[None]):
 
     def on_mount(self):
         self.home = self.screen
-        self.table = self.query_one(DataTable)
+        self.panel = self.query_one("#workers", Static)
+        self.table = self.full = self.query_one("#list", DataTable)
+        self.subset = self.query_one("#subset", DataTable)
+        self.subset.display = False
+        self.cached_layout = None
+        self.full_positions = {pair: i for i, pair in enumerate(self.queue)}
         self.search = self.query_one(Input)
         self.left = self.query_one("#left", Vertical)
         self.inspector = self.query_one("#inspect", VerticalScroll)
@@ -254,7 +271,7 @@ class Dashboard(App[None]):
         self.initialized = True
         self.reload_records()
         self.action_view(self.view)
-        self.set_interval(0.12, self.drain)
+        self.set_interval(0.09, self.drain)
         self.set_interval(1, self.tick)
         self.tick()
         self.note(f"{len(self.queue)} solicitudes únicas · {self.mode}")
@@ -283,18 +300,25 @@ class Dashboard(App[None]):
 
     def start_work(self, songs, retry=False):
         self.started = time.monotonic()
+        previous = self.work.elapsed if retry else {}
+        self.work = Workers()
+        self.work.elapsed = previous
+        self.throughput = Throughput(self.started)
+        self.baseline = self.completed()
         self.failure = ""
         self.running = True
+        self.summary()
         self.run_worker(
             lambda: run_batch(self.args, self.config, self.dl, self.sink, songs, retry), thread=True
         )
 
-    def note(self, message, warn=False):
+    def note(self, message, warn=False, display=True, persist=True):
         stamp = time.strftime("%H:%M:%S")
         line = Text(stamp + "   ", "dim")
         line.append(plain(message), "yellow" if warn else "")
-        self.logbox.write(line)
-        if self.log_file:
+        if display:
+            self.logbox.write(line)
+        if persist and self.log_file:
             try:
                 print(line.plain, file=self.log_file, flush=True)
             except OSError:
@@ -304,6 +328,8 @@ class Dashboard(App[None]):
     def tick(self):
         if self.player and self.player.poll() is not None:
             self.player = self.playing = None
+        if self.running:
+            self.refresh_jobs(set(self.work.jobs), timer=True)
         self.rate.append(min(7, int(sum(self.speed.values()) / 524288)))
         graph = "".join("▁▂▃▄▅▆▇█"[n] for n in self.rate)
         self.resources = self.monitor.sample()
@@ -316,10 +342,55 @@ class Dashboard(App[None]):
             if inference:
                 self.resources += f"   IA {sum(inference) / len(inference):.0f} ms"
             self.resources += f"   {graph}  {sum(self.speed.values()) / 2**20:.1f} MiB/s"
-        self.home.query_one("#resources", Static).update(self.resources if not self.simple else "")
+        header = self.home.query_one("#resources", Static)
+        if self.size.width < 105 or len(self.resources) > self.size.width - 30:
+            parts = self.resources.split("   ")[:3]
+            speed = f"{sum(self.speed.values()) / 2**20:.1f} MiB/s"
+            while parts and len("   ".join([*parts, speed])) > self.size.width - 28:
+                parts.pop()
+            self.resources = "   ".join([*parts, speed])
+        header.update(
+            Text(self.resources if not self.simple else "", no_wrap=True, overflow="ellipsis")
+        )
         self.summary()
 
+    def completed(self):
+        return sum(
+            row.get("status")
+            in ("downloaded", "verified", "skipped", "failed", "preview", "unmatched")
+            for row in self.queue.values()
+        )
+
+    def worker_panel(self):
+        width, height = self.size
+        show = self.running and self.view == 1 and not (self.expanded or self.zoom)
+        if self.panel.display != show:
+            self.panel.display = show
+        if not show:
+            return
+        lines = (
+            1
+            if self.simple or height < 21
+            else 4
+            if width >= 110 and height >= 31 and len(self.work.caps) > 1
+            else 2
+        )
+        if self.panel.styles.height.value != lines:
+            self.panel.styles.height = lines
+        self.panel.update(
+            self.work.panel(
+                self.queue,
+                time.monotonic(),
+                max(1, width - 6),
+                lines,
+                self.current_theme.accent or "cyan",
+                self.current_theme.warning or "yellow",
+                not self.sink.ready.is_set(),
+            )
+        )
+
     def summary(self):
+        self.worker_panel()
         counts = Counter(r.get("status") for r in self.queue.values())
         total = len(self.queue)
         done = sum(
@@ -332,7 +403,7 @@ class Dashboard(App[None]):
             if self.closing
             else "Error"
             if self.failure
-            else "Pausa"
+            else "Entrada pausada"
             if self.running and not self.sink.ready.is_set()
             else "En curso"
             if self.running
@@ -356,10 +427,20 @@ class Dashboard(App[None]):
                     bar.append(
                         f"✓ {counts['downloaded'] + counts['verified']}   ↷ {counts['skipped']}   "
                     )
-                if self.running and done and done < total and self.sink.ready.is_set():
-                    eta = int(elapsed * (total - done) / done)
-                    bar.append(f"~{eta // 60:02d}:{eta % 60:02d}   ", "dim")
-            bar.append(f"{counts['failed']} fallos   ", "bold red" if counts["failed"] else "dim")
+            if self.running:
+                eta = self.throughput.estimate(
+                    time.monotonic(),
+                    done - self.baseline,
+                    total - done,
+                    not self.sink.ready.is_set(),
+                )
+                if eta and self.size.width >= 75:
+                    bar.append(f"~{eta}   ", "dim")
+            failures = counts["failed"]
+            bar.append(
+                f"{failures} {'fallo' if failures == 1 else 'fallos'}   ",
+                "bold red" if failures else "dim",
+            )
             if self.args.dry_run:
                 bar.append(
                     f"{counts['unmatched']} sin propuesta",
@@ -375,40 +456,63 @@ class Dashboard(App[None]):
         dirty = set()
         save = []
         finished = False
-        for _ in range(350):
+        # Keep all per-song timelines. Rendering thousands of intermediate log
+        # lines individually would starve keyboard input on a warm cache.
+        activity: deque = deque(maxlen=6)
+        warnings: deque = deque(maxlen=2)
+        stamp = time.strftime("%H:%M:%S")
+        for _ in range(4000):
             try:
                 kind, key, value = self.sink.messages.get_nowait()
             except Empty:
                 break
             if kind == "done":
                 finished = True
-            elif kind == "error":
+                break
+            if kind == "pools":
+                self.work.pools(*value)
+                continue
+            if kind == "error":
                 self.failure = value
                 self.note(value, True)
                 self.notify(plain(value), severity="error", timeout=12)
-            elif not key:
-                self.note(value, kind == "warn")
-            elif key in self.queue:
+                continue
+            if not key:
+                event, warn = value, kind == "warn"
+            elif key not in self.queue:
+                if kind == "progress":
+                    self.sink.read_progress(key, value)
+                continue
+            else:
                 dirty.add(key)
+                if kind == "progress":
+                    now, *data = self.sink.read_progress(key, value)
+                    value = data
+                else:
+                    now, value = value
                 if kind == "result":
+                    self.work.finish(key, now)
                     self.speed.pop(key, None)
                     self.queue[key] = value
                     save.append((key, self.mode, value, self.choices.get(key, [])))
                     event = label(value)
-                elif kind == "candidates":
-                    self.choices[key] = value
-                    event = f"{len(value)} candidatos"
-                    self.queue[key]["status"] = event
                 else:
-                    event = value
-                    self.queue[key]["status"] = event
-                self.timeline[key].append((time.strftime("%H:%M:%S"), event))
-                self.note(f"{event}  ·  {key[0]}  /  {key[1]}", event == "Fallida")
-        for pair, (percent, speed) in self.sink.take_progress().items():
-            if pair in self.queue and self.queue[pair].get("status") == "Descargando":
-                self.queue[pair]["percent"] = percent
-                self.speed[pair] = speed
-                dirty.add(pair)
+                    if kind == "candidates":
+                        self.choices[key] = value
+                        value = f"{len(value)} candidatos"
+                    event = self.work.change(key, self.queue[key], kind, value, now)
+                    if not event:
+                        continue
+                self.timeline[key].append((stamp, event))
+                warn = event == "Fallida" or event.startswith("Reintento")
+                event = f"{event}  ·  {key[0]}  /  {key[1]}"
+            if self.log_file:
+                self.note(event, warn, display=False)
+            (warnings if warn else activity).append(event)
+        for message in activity:
+            self.note(message, persist=False)
+        for message in warnings:
+            self.note(message, True, persist=False)
         previous_error = self.history.error
         self.history.save(save)
         if self.history.error != previous_error:
@@ -418,28 +522,65 @@ class Dashboard(App[None]):
             self.sink.ready.set()
             self.ended = time.monotonic()
             self.speed.clear()
+            for pair in self.work.jobs:
+                dirty.add(pair)
+                self.queue[pair] = {}
+            self.work.jobs.clear()
             self.note("Sesión terminada" if not self.failure else self.failure, bool(self.failure))
             if self.closing:
                 self.exit()
                 return
             self.reload_records()
-            self.rebuild()
-        elif dirty and self.view == 1:
-            if (self.filter_index or self.search_text) and any(
-                bool(self.visible(pair)) != (pair in self.positions) for pair in dirty
-            ):
+            if self.view == 1 and self.filter_index in (1, FILTER_WAIT):
+                self.filter_index = 0
+                if not self.expanded:
+                    self.rebuild()
+            elif self.view != 1:
                 self.rebuild()
-            else:
-                for pair in dirty:
-                    if pair in self.positions:
-                        idx = self.positions[pair]
-                        for col in ("state", "source"):
-                            if col in self.cols:
-                                self.table.update_cell(str(idx), col, self.cell(pair, col))
-                if self.selected() in dirty:
-                    self.render_detail()
-        if dirty or finished:
+        if dirty:
+            self.refresh_jobs(dirty)
+        if finished:
+            self.tick()
+        elif dirty:
             self.summary()
+
+    def refresh_jobs(self, dirty, timer=False):
+        now = time.monotonic()
+        self.speed = {}
+        for key, job in self.work.jobs.items():
+            if now - job.changed > 4:
+                job.speed = 0
+            if job.speed:
+                self.speed[key] = job.speed
+        if self.view != 1 or not dirty:
+            return
+        if self.table is self.subset and self.cached_layout:
+            self.update_rows(self.full, self.full_positions, dirty, timer)
+        if self.expanded:
+            # Keep an inspected result pinned even if it leaves the current filter.
+            if self.selected() in dirty:
+                self.render_detail()
+            if self.table is self.full and self.cached_layout:
+                self.update_rows(self.full, self.full_positions, dirty, timer)
+            return
+        if (self.filter_index or self.search_text) and any(
+            bool(self.visible(pair)) != (pair in self.positions) for pair in dirty
+        ):
+            self.rebuild()
+            return
+        self.update_rows(self.table, self.positions, dirty, timer)
+        if self.selected() in dirty:
+            self.render_detail()
+
+    def update_rows(self, table, positions, dirty, timer):
+        for pair in dirty:
+            if pair in positions:
+                idx = positions[pair]
+                for col in ("state", "time", "source"):
+                    if col in self.cols and not (timer and col == "source"):
+                        value = self.cell(pair, col)
+                        if table.get_cell(str(idx), col) != value:
+                            table.update_cell(str(idx), col, value)
 
     def reload_records(self):
         self.records, self.pending = library(self.args, self.config, self.songs)
@@ -471,14 +612,14 @@ class Dashboard(App[None]):
         pair, row = self.item(key)
         if self.view == 1 and self.filter_index:
             status = row.get("status")
+            job = self.work.jobs.get(pair)
             if not (
                 False,
-                status
-                and status
-                not in ("verified", "failed", "skipped", "preview", "downloaded", "unmatched"),
+                job and not job.wait,
                 row.get("decision_needs_review") or status == "unmatched" or pair in self.pending,
                 status == "failed",
                 status in ("verified", "downloaded", "preview", "skipped"),
+                job and job.waiting(time.monotonic()),
             )[self.filter_index]:
                 return False
         return not self.search_text or self.search_text in normalize_title(
@@ -496,12 +637,21 @@ class Dashboard(App[None]):
         pair, row = self.item(key)
         state = label(row)
         color = ""
+        job = self.work.jobs.get(pair) if self.view == 1 else None
         if col == "state":
             if state == "Descargando" and "percent" in row:
-                state = f"↓ {row['percent']:.1f}%"
+                n = round(row["percent"] / 20)
+                meter = "━" * n + "─" * (5 - n) if self.cols[col] >= 14 else ""
+                state = f"↓ {row['percent']:.1f}% {meter}"
+            if job and job.stalled(time.monotonic()):
+                state = "⚠ Sin avance"
             if state in ("Fallida", "Rechazada"):
                 color = "bold #fa8589" if self.current_theme.dark else "bold #9b2735"
-            elif state in ("Revisar", "Sin propuesta") or self.view == 2:
+            elif (
+                (job and job.waiting(time.monotonic()))
+                or state in ("Revisar", "Sin propuesta")
+                or self.view == 2
+            ):
                 color = "#f5af54" if self.current_theme.dark else "#874405"
             elif state == "En cola":
                 color = "dim"
@@ -513,6 +663,9 @@ class Dashboard(App[None]):
             "artist": pair[0],
             "source": row.get("source") or "—",
             "date": row.get("date"),
+            "time": clock(time.monotonic() - job.start)
+            if job
+            else (clock(self.work.elapsed[pair]) if pair in self.work.elapsed else "—"),
         }
         result = Text(plain(data[col]), style=color, no_wrap=True)
         result.truncate(self.cols[col], overflow="ellipsis")
@@ -521,12 +674,24 @@ class Dashboard(App[None]):
     def rebuild(self):
         old = self.selected()
         idx = self.table.cursor_row
-        self.table.clear(columns=True)
+        # Retain the large queue while W switches between small live subsets.
+        # Textual measures every row when inserted, even with fixed columns.
+        big = self.view == 1 and len(self.queue) >= 300
+        use_subset = big and (self.filter_index or self.search_text)
+        target = self.subset if use_subset else self.full
+        focused = self.table.has_focus
+        if target is not self.table:
+            self.table.display = False
+            self.table = target
+        if not big:
+            self.cached_layout = None
         self.keys = []
         if self.view == 5:
             self.options()
             return
         data = (self.queue, self.pending, self.records, self.past)[self.view - 1]
+        if self.view == 1 and self.filter_index in (1, FILTER_WAIT):
+            data = self.work.jobs
         self.keys = [key for key in data if self.visible(key)]
         self.positions = {key: i for i, key in enumerate(self.keys)}
         width = self.size.width - 9
@@ -535,6 +700,8 @@ class Dashboard(App[None]):
         self.cols = {}
         if self.view == 4:
             self.cols["date"] = 11
+        if self.view == 1 and width >= 54:
+            self.cols["time"] = 6
         if width >= 83:
             self.cols["source"] = 12
         self.cols["state"] = min(15, max(10, width // 4))
@@ -543,18 +710,31 @@ class Dashboard(App[None]):
         self.cols["song"] = room - self.cols["artist"]
         titles = {
             "date": "Fecha",
+            "time": "Tiempo",
             "source": "Acción" if self.view == 4 else "Fuente",
             "state": "Estado",
             "artist": "Artista",
             "song": "Canción",
         }
-        for col, w in self.cols.items():
-            self.table.add_column(titles[col], key=col, width=w)
-        for i, key in enumerate(self.keys):
-            self.table.add_row(*(self.cell(key, c) for c in self.cols), key=str(i))
-        self.left.border_title = f"{VIEWS[self.view - 1]}   {len(self.keys)}"
-        self.left.border_subtitle = (
+        layout = (self.theme, tuple(self.cols.items()))
+        if self.cached_layout != layout:
+            self.cached_layout = None
+        if use_subset or not self.cached_layout:
+            self.table.clear(columns=True)
+            for col, w in self.cols.items():
+                self.table.add_column(titles[col], key=col, width=w)
+            for i, key in enumerate(self.keys):
+                self.table.add_row(*(self.cell(key, c) for c in self.cols), key=str(i))
+            if big and not use_subset:
+                self.cached_layout = layout
+        title = (
             FILTERS[self.filter_index]
+            if self.view == 1 and self.filter_index
+            else VIEWS[self.view - 1]
+        )
+        self.left.border_title = f"{title}   {len(self.keys)}"
+        self.left.border_subtitle = (
+            ("W Trabajos" if self.running else FILTERS[self.filter_index])
             if self.view == 1
             else "Últimos 2.000"
             if self.view == 4
@@ -571,6 +751,8 @@ class Dashboard(App[None]):
         empty.display = not self.keys
         self.table.display = bool(self.keys)
         if self.keys:
+            if focused:
+                self.table.focus()
             self.table.move_cursor(
                 row=self.positions.get(old, min(idx, len(self.keys) - 1)), animate=False
             )
@@ -611,6 +793,9 @@ class Dashboard(App[None]):
                 self.timeline.get(pair) if self.view == 1 else None,
                 self.current_theme.accent or "cyan",
                 not self.simple,
+                self.work.jobs[pair].describe(time.monotonic(), row)
+                if self.view == 1 and pair in self.work.jobs
+                else None,
             )
         )
 
@@ -679,7 +864,13 @@ class Dashboard(App[None]):
         )
         for i, name in enumerate(VIEWS, 1):
             tab = self.home.query_one(f"#tab{i}", Button)
-            tab.label = f"{i}  {name}" if width >= 75 else f"{i} {name[:4]}"
+            tab.label = (
+                f"{i}  {name}"
+                if width >= 90
+                else f"{i} {name}"
+                if width >= 80
+                else f"{i} {name[:4]}"
+            )
             tab.set_class(i == self.view, "current")
         for name in ("accept", "reject", "prev", "next", "detail"):
             self.home.query_one("#" + name).display = (
@@ -689,8 +880,20 @@ class Dashboard(App[None]):
                 if name in ("prev", "next")
                 else not settings
             )
-        self.home.query_one("#simple", Button).label = "M Avanzado" if self.simple else "M Simple"
+        compact = width < 96
+        for key, long, short in (
+            ("prev", "‹ Anterior", "‹ Ant."),
+            ("next", "Siguiente ›", "Sig. ›"),
+            ("compare", "C Comparar", "C A/B"),
+            ("accept", "A Aceptar", "A Sí"),
+            ("reject", "X Rechazar", "X No"),
+        ):
+            self.home.query_one("#" + key, Button).label = short if compact else long
+        self.home.query_one("#simple", Button).label = (
+            ("M Avanz." if compact else "M Avanzado") if self.simple else "M Simple"
+        )
         self.home.query_one("#detail", Button).label = "Esc Volver" if self.expanded else "Detalle"
+        self.worker_panel()
         self.rebuild()
 
     def on_resize(self, event: events.Resize):
@@ -714,6 +917,7 @@ class Dashboard(App[None]):
             self.reload_records()
         self.keys = []
         self.layout_panels()
+        self.worker_panel()
         if index == 5:
             self.home.query_one("#settings").focus()
         else:
@@ -772,6 +976,17 @@ class Dashboard(App[None]):
             self.action_zoom()
         else:
             self.action_view(1)
+
+    def action_workers(self):
+        if self.view != 1:
+            self.action_view(1)
+        if self.expanded or self.zoom:
+            self.expanded = self.zoom = False
+            self.layout_panels()
+        index = WORKER_VIEWS.index(self.filter_index) if self.filter_index in WORKER_VIEWS else 0
+        self.filter_index = WORKER_VIEWS[(index + 1) % len(WORKER_VIEWS)]
+        self.rebuild()
+        self.table.focus()
 
     def action_filter(self):
         if self.view == 1:
@@ -996,6 +1211,8 @@ class Dashboard(App[None]):
                         "Ya hay un archivo en el destino. Revisa la biblioteca.", severity="warning"
                     )
                     return
+                self.cached_layout = None
+                self.work.elapsed.pop(key, None)
                 self.queue[key] = {}
                 self.choices.pop(key, None)
                 self.rebuild()
@@ -1046,6 +1263,7 @@ class Dashboard(App[None]):
             ("Ampliar el inspector", self.action_inspect),
             ("Pausar o reanudar", self.action_pause),
             ("Cambiar tema", self.action_themes),
+            ("Alternar trabajos y esperas", self.action_workers),
             ("Modo simple o avanzado", self.action_simple),
             ("Reintentar", self.action_retry),
             ("Escuchar", self.action_listen),

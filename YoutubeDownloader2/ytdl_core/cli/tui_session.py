@@ -59,7 +59,7 @@ def run_batch(args, config, dl, events, songs, retry=False):
                         data["selection_trace"] = trace
                     except Exception as error:
                         data = dict(status="failed", reason=str(error))
-                    events.messages.put(("result", (artist, song), data))
+                    events.emit("result", artist, song, data)
         elif args.verify:
             results = dl.verify_library(songs, args.output, args.format)
             if not events.stopped.is_set():
@@ -320,6 +320,7 @@ class Monitor:
             import psutil
 
             self.cpu = psutil.cpu_percent
+            self.ram = psutil.virtual_memory
         with suppress(Exception):
             import pynvml as nv
 
@@ -329,7 +330,7 @@ class Monitor:
     def sample(self):
         usage = []
         if self.cpu:
-            usage.append(f"CPU {self.cpu():.0f}%")
+            usage.append(f"CPU {self.cpu():.0f}%   RAM {self.ram().percent:.0f}%")
         if self.gpu:
             nv = self.gpu
             with suppress(Exception):

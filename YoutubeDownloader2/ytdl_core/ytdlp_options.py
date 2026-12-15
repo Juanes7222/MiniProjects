@@ -297,11 +297,11 @@ def make_progress_hook(
             downloaded_b = d.get("downloaded_bytes") or 0
             pct = (downloaded_b / total_b * 100.0) if total_b else 0.0
             events.on_download_progress(
-                artist, song[:30], pct, d.get("speed") or 0.0, downloaded_b, total_b
+                artist, song, pct, d.get("speed") or 0.0, downloaded_b, total_b
             )
         elif status == "finished":
             total_b = d.get("total_bytes") or d.get("downloaded_bytes") or 0
-            events.on_download_progress(artist, song[:30], 100.0, 0.0, total_b, total_b)
+            events.on_download_progress(artist, song, 100.0, 0.0, total_b, total_b)
         elif status == "processing":
             events.on_info(f"[cyan]Processing: {song}[/cyan]")
 

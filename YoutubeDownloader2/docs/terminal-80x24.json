@@ -1,0 +1,114 @@
+{
+  "textual": "8.2.8",
+  "size": [
+    80,
+    24
+  ],
+  "results": [
+    {
+      "workers_per_stage": 1,
+      "songs": 2000,
+      "startup_ms": 232.8,
+      "seconds": 5.65,
+      "peak": {
+        "search": 1,
+        "verify": 1,
+        "download": 1,
+        "finalize": 1
+      },
+      "refreshes": 64,
+      "drain_p95_ms": 16.47,
+      "loop_delay_p95_ms": 14.07,
+      "loop_delay_max_ms": 20.96,
+      "keys": 15,
+      "key_refresh_median_ms": 31.12,
+      "key_refresh_p95_ms": 69.88,
+      "key_refresh_max_ms": 69.88,
+      "failures": 38
+    },
+    {
+      "workers_per_stage": 4,
+      "songs": 2000,
+      "startup_ms": 253.0,
+      "seconds": 4.72,
+      "peak": {
+        "search": 4,
+        "verify": 4,
+        "download": 4,
+        "finalize": 4
+      },
+      "refreshes": 55,
+      "drain_p95_ms": 17.39,
+      "loop_delay_p95_ms": 15.19,
+      "loop_delay_max_ms": 28.51,
+      "keys": 13,
+      "key_refresh_median_ms": 27.68,
+      "key_refresh_p95_ms": 86.27,
+      "key_refresh_max_ms": 86.27,
+      "failures": 38
+    },
+    {
+      "workers_per_stage": 8,
+      "songs": 2000,
+      "startup_ms": 234.3,
+      "seconds": 4.11,
+      "peak": {
+        "search": 8,
+        "verify": 8,
+        "download": 8,
+        "finalize": 8
+      },
+      "refreshes": 47,
+      "drain_p95_ms": 18.39,
+      "loop_delay_p95_ms": 16.39,
+      "loop_delay_max_ms": 33.13,
+      "keys": 11,
+      "key_refresh_median_ms": 28.82,
+      "key_refresh_p95_ms": 93.75,
+      "key_refresh_max_ms": 93.75,
+      "failures": 38
+    },
+    {
+      "workers_per_stage": 16,
+      "songs": 2000,
+      "startup_ms": 270.0,
+      "seconds": 3.84,
+      "peak": {
+        "search": 16,
+        "verify": 15,
+        "download": 16,
+        "finalize": 16
+      },
+      "refreshes": 45,
+      "drain_p95_ms": 20.06,
+      "loop_delay_p95_ms": 22.0,
+      "loop_delay_max_ms": 39.55,
+      "keys": 11,
+      "key_refresh_median_ms": 33.64,
+      "key_refresh_p95_ms": 70.61,
+      "key_refresh_max_ms": 70.61,
+      "failures": 38
+    },
+    {
+      "workers_per_stage": 32,
+      "songs": 2000,
+      "startup_ms": 256.2,
+      "seconds": 3.75,
+      "peak": {
+        "search": 32,
+        "verify": 32,
+        "download": 32,
+        "finalize": 32
+      },
+      "refreshes": 44,
+      "drain_p95_ms": 23.91,
+      "loop_delay_p95_ms": 22.07,
+      "loop_delay_max_ms": 44.86,
+      "keys": 10,
+      "key_refresh_median_ms": 29.93,
+      "key_refresh_p95_ms": 79.51,
+      "key_refresh_max_ms": 79.51,
+      "failures": 38
+    }
+  ]
+}

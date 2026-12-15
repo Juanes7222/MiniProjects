@@ -26,6 +26,7 @@ class Admission:
         self.in_use = Counter()
         self.lock = threading.Condition()
         self.sample = sample or self.resources
+        self.pressure = ""
         self.peak = {"cpu": 0.0, "ram": 0.0, "vram": 0.0}
         self.previous = None
         self.nv = None
@@ -85,6 +86,11 @@ class Admission:
                 self.minimum[name] = min(limit, self.minimum[name])
                 self.limits[name] = limit
         if self.high >= 2 or critical:
+            self.pressure = ", ".join(
+                f"{label} {reading:.0f}%"
+                for label, reading, threshold in (("CPU", cpu, 92), ("RAM", ram, 88), ("VRAM", vram, 92))
+                if reading >= threshold
+            )
             self.high = 0
         if self.low >= 3:
             self.low = 0

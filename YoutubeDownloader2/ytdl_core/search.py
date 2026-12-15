@@ -819,6 +819,8 @@ def search_all_sources(
             if trace is not None:
                 trace.update(hit[0].get("_refinement", {}) if hit else {})
                 trace["cached"] = True
+            if opts.get("_sources_event"):
+                opts["_sources_event"](["Caché"])
             # Copies: callers annotate and mutate entries in place, and a cached
             # pool must not be changed by the run that happened to read it.
             return supplement([dict(entry) for entry in hit if isinstance(entry, dict)])
@@ -873,6 +875,8 @@ def search_all_sources(
                 ("channel", pool.submit(search_channel_tabs, song, known_channels, opts))
             )
 
+        if opts.get("_sources_event"):
+            opts["_sources_event"]([source for source, _ in futures])
         if executor is not None:
             for source, task in futures:
                 if source == "youtube":

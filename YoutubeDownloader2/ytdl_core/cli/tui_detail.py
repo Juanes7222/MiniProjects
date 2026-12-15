@@ -80,7 +80,7 @@ def label(row):
     return LABELS.get(status, status)
 
 
-def details(pair, row, candidates, index, timeline, accent, advanced=True):
+def details(pair, row, candidates, index, timeline, accent, advanced=True, live=None):
     title = "bold " + accent
     out = Text()
 
@@ -114,6 +114,9 @@ def details(pair, row, candidates, index, timeline, accent, advanced=True):
     line(pair[1], "bold")
     line(pair[0], accent)
     line(label(row), "bold")
+    if live:
+        for text in live:
+            line(text)
     if row.get("reason"):
         line(row["reason"], "yellow")
     audit = row.get("audit") or {}

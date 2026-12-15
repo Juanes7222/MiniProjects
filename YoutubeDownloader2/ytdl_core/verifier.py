@@ -282,6 +282,9 @@ def verify_library(
                 pairs_to_process.append((artist, song))
 
     events.on_session_start(len(pairs_to_process), is_verify=True)
+    pools = getattr(events, "on_worker_pools", None)
+    if pools:
+        pools({"verify": workers}, len(pairs_to_process))
     stop_event = threading.Event()
     start = time.monotonic()
     artist_counts = Counter(artist for artist, _ in pairs_to_process)
@@ -292,24 +295,31 @@ def verify_library(
         admit = getattr(events, "admit_song", None)
         if admit and not admit(artist, song):
             return None
+        stage = getattr(events, "on_worker_stage", None)
+        if stage:
+            stage(artist, song, "verify")
         with seen_artists_lock:
             if artist not in seen_artists:
                 seen_artists.add(artist)
                 events.on_artist_start(artist, artist_counts[artist])
-        return _verify_single(
-            artist,
-            song,
-            output_dir,
-            fmt,
-            acoustid_key,
-            config,
-            circuit_breaker,
-            fingerprint_semaphore,
-            musicbrainz,
-            events,
-            stop_event,
-            require_fingerprint,
-        )
+        try:
+            return _verify_single(
+                artist,
+                song,
+                output_dir,
+                fmt,
+                acoustid_key,
+                config,
+                circuit_breaker,
+                fingerprint_semaphore,
+                musicbrainz,
+                events,
+                stop_event,
+                require_fingerprint,
+            )
+        finally:
+            if stage:
+                stage(artist, song, "verify", "released")
 
     if pairs_to_process:
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:

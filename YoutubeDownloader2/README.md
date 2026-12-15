@@ -64,6 +64,10 @@ default because it can fetch two temporary YouTube clips. See the
 [phase 10 evaluation](auditoria_song/fase10/INFORME.md) for results and limits.
 
 Use `ytdl --file song.json --tui --skip-existing` to start a download batch.
+Press `W` to cycle through active jobs, waits, failures and the full queue.
+Press Enter to follow the selected song while other workers advance. The
+[worker dashboard](docs/TERMINAL.md#trabajos-en-paralelo) shows pool limits,
+queue lengths, retries and resource pressure.
 Press `?` for shortcuts or `Ctrl+P` for commands. The standard CLI remains
 the default. Use `--quiet` for unattended runs.
 

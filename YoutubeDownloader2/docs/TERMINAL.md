@@ -41,6 +41,50 @@ de un mismo artista se procesan una vez. La simulación consulta las fuentes y
 puede actualizar la caché y el historial local. La descarga usa el motor habitual.
 Puedes añadir `--decider` o `--kev` para usar el proveedor local que tengas configurado.
 
+## Trabajos en paralelo
+
+![Trabajos simultáneos y detalle de una descarga con datos simulados](workers.svg)
+
+La captura corresponde a un ensayo con datos simulados. Durante una descarga,
+pulsa **W** para ver las canciones en curso sin recorrer toda la lista. Pulsa
+de nuevo para localizar esperas, reintentos y trabajos sin avance. Las dos
+pulsaciones siguientes muestran fallos y la cola completa. **Intro** mantiene
+abierta la ficha aunque la canción deje de cumplir el filtro. **Esc** vuelve
+a la lista. Puedes combinar estas vistas con la búsqueda por texto.
+
+- **Ocupación.** En una pantalla de al menos 110 columnas y 31 filas,
+  cada barra muestra los trabajos asignados y el límite actual. Si ves
+  `3/4 de 8`, hay tres trabajos en una etapa que admite cuatro de los ocho
+  configurados. Una reducción deja terminar los que ya estaban dentro. Los
+  reintentos pueden retener una plaza durante la espera. El total en curso
+  excluye estas esperas. La IA usa plazas de búsqueda.
+- **Cola.** En la primera etapa incluye las canciones pendientes de admisión.
+  En las demás cuenta las que esperan pasar de etapa o recibir recursos.
+  El tiempo a la derecha es la media de procesamiento de la etapa. En las
+  ventanas más anchas, `+` indica la espera media tras la etapa anterior.
+- **Alertas.** Una etapa llena con cola durante cinco segundos aparece al
+  límite. Una canción sin cambios durante 30 segundos aparece en la vista
+  de esperas. Una inferencia larga puede provocar este aviso sin haberse
+  detenido. Los reintentos por HTTP 429 y la reducción de capacidad por
+  presión de CPU, RAM o VRAM se indican por separado.
+- **Velocidad y tiempo restante.** La velocidad deja de sumarse al entrar
+  en espera o si pasan cuatro segundos sin progreso. Sin tamaño conocido
+  se muestran los bytes recibidos. La estimación del lote usa hasta 60
+  segundos de actividad reciente, excluye las pausas de entrada y requiere
+  al menos tres segundos y dos resultados recientes.
+- **Pantallas pequeñas.** El panel resume los grupos con Bús, Ver, Des y
+  Pos. Pulsa **Intro** para ver el detalle de una canción. **Z** deja más
+  espacio a la tabla. En ráfagas de eventos el registro visible prioriza
+  avisos y las últimas líneas. La ficha conserva la cronología reciente.
+
+Para probar el panel con ocho trabajadores de búsqueda y descarga, ejecuta
+`ytdl --file song.json --tui --workers 8 --skip-existing`. El comando inicia
+descargas. Para elegir cada grupo usa, por ejemplo, `--stage-workers 8 3 6 2`
+en el orden búsqueda, verificación, descarga y posproceso. La verificación de
+biblioteca utiliza un grupo propio. La simulación con `--dry-run` sigue siendo
+secuencial. La [prueba de carga sin red](../FASE11.md) reproduce las cuatro
+etapas en un directorio temporal.
+
 ## Qué revisar antes de aceptar una canción
 
 1. En **Descargas**, selecciona la canción con las flechas y pulsa Intro. Compara
@@ -115,7 +159,8 @@ opciones avanzadas de la CLI, credenciales ni transferencias por bytes.
 | `1` a `5` | Descargas, Revisión, Biblioteca, Historial y Ajustes |
 | `C` | Abrir la comparación A/B de la canción seleccionada |
 | `/`, Intro, Esc | Buscar, volver a la tabla y limpiar el filtro |
-| `F` | Alternar todas, en curso, por revisar, fallidas y listas |
+| `W` | Alternar en curso, esperas, fallidas y todas |
+| `F` | Alternar todas, en curso, por revisar, fallidas, listas y esperas |
 | `P` | Pausar o reanudar la entrada de canciones. Las que ya empezaron continúan |
 | `R` | Reintentar una descarga fallida o una búsqueda sin propuesta tras finalizar |
 | `Q` | Salir. Si el lote sigue activo se pide confirmación y se espera a las canciones en curso |
