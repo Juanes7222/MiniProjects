@@ -29,25 +29,27 @@ pip install ".[cli,dev]"
 
 ## Usage
 
-After installing with the `cli` dependencies, you can use the command-line interface:
-
-```bash
-ytdl --help
-```
+Run `ytdl` or `python -m ytdl_core` to open the interactive launcher. It starts
+in review mode. Use `ytdl help` to list commands, `ytdl download --help` for
+an example or `ytdl --help` for the full set of options.
 
 ## Terminal dashboard
 
-Install with `pip install -e ".[tui]"`. Run `ytdl` in an interactive terminal
-to select the operating mode, local model, output directory, format and workers.
-Use `C` on a song to compare recordings, listen to clips or search for alternatives.
-You can also start with a search preview or open the review queue directly.
+The terminal dashboard is the default for supported commands when both input
+and output are terminals. The standard installation includes Rich and Textual.
+Use `pip install -e ".[tui]"` to include NVIDIA telemetry.
+
+A command opens its operation directly. Existing flags such as `--file` and
+`--dry-run` still work. Use `C` to compare recordings, listen or search for
+alternatives.
 
 ```bash
-ytdl --file song.json --tui --dry-run
-ytdl --file song.json --tui --review --active-review
-ytdl --audit-library --output ./downloads
-ytdl --compare-audio candidate.mp3 reference.flac
-ytdl --performance --output ./downloads
+ytdl search song.json
+ytdl review song.json --active-review
+ytdl verify song.json --report json
+ytdl audit --output ./downloads
+ytdl compare candidate.mp3 reference.flac
+ytdl performance --output ./downloads
 ```
 
 The offline audit writes `selection_audit.json` next to the download state.
@@ -63,13 +65,18 @@ publications using local Chromaprint fingerprints. This option is off by
 default because it can fetch two temporary YouTube clips. See the
 [phase 10 evaluation](auditoria_song/fase10/INFORME.md) for results and limits.
 
-Use `ytdl --file song.json --tui --skip-existing` to start a download batch.
+Use `ytdl download song.json --skip-existing` to start a download batch.
 Press `W` to cycle through active jobs, waits, failures and the full queue.
 Press Enter to follow the selected song while other workers advance. The
 [worker dashboard](docs/TERMINAL.md#trabajos-en-paralelo) shows pool limits,
 queue lengths, retries and resource pressure.
-Press `?` for shortcuts or `Ctrl+P` for commands. The standard CLI remains
-the default. Use `--quiet` for unattended runs.
+Press `?` for shortcuts or `Ctrl+P` for commands. Use `ytdl resume` to resume
+a stopped dashboard download or `ytdl retry` for failed requests.
+
+Use `--cli` (alias `--no-tui`) for linear output or `--quiet` for unattended runs.
+Redirection selects linear output automatically. Explicit `--tui` requires
+a terminal. Direct URLs, repair, interactive selection and offline utilities
+use linear output. Resume requires the dashboard.
 
 [Guía del panel en español](docs/TERMINAL.md) · [Inicio](docs/inicio.png) · [Comparación A/B](docs/comparacion.png)
 

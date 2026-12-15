@@ -1,11 +1,12 @@
 # Panel de terminal
 
-Ejecuta `ytdl` o `ytdl --tui` sin más argumentos en una terminal interactiva para
-abrir la pantalla de inicio. En Windows puedes usar
-PowerShell en Windows Terminal. Para instalarlo en un entorno nuevo, ejecuta
-`python -m pip install -e ".[tui]"` desde la carpeta del proyecto. FFmpeg sigue
-siendo necesario para el procesamiento de audio. Para escuchar fragmentos también
-necesitas `ffplay`.
+Ejecuta **`ytdl`** o `python -m ytdl_core` para abrir la pantalla de inicio.
+En una terminal interactiva, las operaciones compatibles abren el panel por
+defecto. Si indicas un comando, se inicia directamente la operación elegida.
+
+La instalación normal con `python -m pip install -e .` incluye el panel.
+Para consultar la actividad de una GPU NVIDIA instala `python -m pip install -e ".[tui]"`.
+Se requiere FFmpeg para procesar audio y `ffplay` para escuchar fragmentos.
 
 ![Pantalla de inicio del descargador](inicio.png)
 
@@ -29,12 +30,31 @@ lugar, añade `--output "ruta"` en cada ejecución.
 
 | Objetivo | Comando |
 | --- | --- |
-| Explorar canciones ya registradas sin iniciar búsquedas | `ytdl --file song.json --tui --review` |
-| Dar prioridad a conflictos y finalistas cercanos | `ytdl --file song.json --tui --review --active-review` |
-| Buscar candidatos sin descargar audio ni iniciar modelos | `ytdl --file song.json --tui --dry-run` |
-| Comprobar archivos locales y generar el informe | `ytdl --file song.json --tui --verify --report json` |
-| Iniciar el lote de descargas | `ytdl --file song.json --tui --skip-existing` |
-| Procesar la cola de reintentos | `ytdl --tui --retry --skip-existing` |
+| Consultar los comandos | `ytdl help` |
+| Ver un ejemplo y las opciones de descarga | `ytdl download --help` |
+| Ver las opciones agrupadas y la versión | `ytdl --help` y `ytdl --version` |
+| Revisar toda la biblioteca | `ytdl review` |
+| Priorizar conflictos de una lista | `ytdl review song.json --active-review` |
+| Buscar sin descargar audio ni iniciar modelos | `ytdl search song.json` |
+| Verificar archivos y generar informes | `ytdl verify song.json --report json --report csv` |
+| Iniciar descargas con Decider local | `ytdl download song.json --decider --skip-existing` |
+| Procesar fallos previos con Kev local | `ytdl retry --kev --skip-existing` |
+| Reanudar un lote interrumpido | `ytdl resume --output ./downloads` |
+| Auditar el estado de la biblioteca | `ytdl audit --output ./downloads` |
+| Consultar tiempos históricos | `ytdl performance --output ./downloads` |
+| Comparar dos archivos locales | `ytdl compare pista.mp3 referencia.flac` |
+| Descargar una URL en modo lineal | `ytdl url "URL" --limit 1` |
+| Verificar y volver a descargar archivos dañados o ausentes | `ytdl repair song.json` |
+
+**Reparar puede eliminar archivos que fallen la verificación.** Para ver primero
+el diagnóstico, usa `verify`. La opción `--update-json` reemplaza el archivo de
+entrada con estados por canción. Para obtener informes separados, usa `--report`.
+
+La sintaxis clásica sigue disponible. Por ejemplo, `ytdl --file song.json --dry-run`
+equivale a `ytdl search song.json`. Coloca el archivo justo después del comando
+o usa `--file RUTA`. También puedes usar `--data` con JSON o `--profile NOMBRE`.
+Los tiempos de espera, las fuentes y el número de trabajadores se validan
+después de combinar el perfil con las opciones explícitas.
 
 El lote **empieza al abrir el panel** salvo en revisión. Las solicitudes idénticas
 de un mismo artista se procesan una vez. La simulación consulta las fuentes y
@@ -78,7 +98,7 @@ a la lista. Puedes combinar estas vistas con la búsqueda por texto.
   avisos y las últimas líneas. La ficha conserva la cronología reciente.
 
 Para probar el panel con ocho trabajadores de búsqueda y descarga, ejecuta
-`ytdl --file song.json --tui --workers 8 --skip-existing`. El comando inicia
+`ytdl download song.json --workers 8 --skip-existing`. El comando inicia
 descargas. Para elegir cada grupo usa, por ejemplo, `--stage-workers 8 3 6 2`
 en el orden búsqueda, verificación, descarga y posproceso. La verificación de
 biblioteca utiliza un grupo propio. La simulación con `--dry-run` sigue siendo
@@ -188,8 +208,11 @@ biblioteca al cerrar. El formulario guarda la lista, la carpeta, el formato,
 la tasa y el número de trabajadores en `.ytdl-terminal.json` en el directorio
 desde el que abriste el programa.
 
-`--tui` y `--quiet` son modos separados. Para descargas por URL, reparación y
-los diálogos de `--interactive` o `--select`, utiliza la CLI tradicional.
+Usa `--cli` o `--no-tui` para mantener la salida lineal y `--quiet` para silenciar
+los mensajes habituales. Si la entrada o la salida se redirige, el panel no
+se abre automáticamente. `--tui` exige una terminal interactiva. Las consultas
+locales, las URL, la reparación y los diálogos de `--interactive` o `--select`
+usan salida lineal. Reanudar una sesión requiere el panel.
 
 ## Cómo revisar una decisión
 

@@ -13,7 +13,7 @@ from textual.widgets import Button, Input, Select, Static
 from ..config import Config
 from ..json_io import write_json_atomic
 from .arg_parser import parse_args
-from .tui_session import History
+from .inputs import pending_session, songs_from_json
 
 MODES = [
     ("Revisar biblioteca", "review"),
@@ -160,16 +160,7 @@ class Launcher(App):
                 fields["quality"],
             ]
             if mode == "resume":
-                if not (output / ".ytdl-history.sqlite3").is_file():
-                    raise ValueError("No se encontró historial en esta biblioteca.")
-                history = History(output)
-                try:
-                    pending = history.unfinished()
-                finally:
-                    history.close()
-                if not pending:
-                    raise ValueError("No hay sesiones interrumpidas en esta carpeta.")
-                resume, fmt, songs = pending
+                resume, fmt, songs = pending_session(output)
                 opts += ["--data", json.dumps(songs)]
             elif mode == "retry":
                 opts.append("--retry")
@@ -179,12 +170,7 @@ class Launcher(App):
                 file = Path(fields["file"]).expanduser()
                 if not file.is_file():
                     raise ValueError("Selecciona un archivo JSON existente.")
-                songs = json.loads(file.read_text(encoding="utf8"))
-                if not isinstance(songs, dict) or not all(
-                    isinstance(v, list) and all(isinstance(s, str) for s in v)
-                    for v in songs.values()
-                ):
-                    raise ValueError("Se espera un objeto con una lista de canciones por artista.")
+                songs_from_json(file)
                 opts += ["--file=" + str(file)]
             if mode in ("review", "verify", "dry-run"):
                 opts.append("--" + str(mode))

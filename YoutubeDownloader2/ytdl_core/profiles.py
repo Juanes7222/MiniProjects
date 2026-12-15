@@ -7,6 +7,13 @@ from pathlib import Path
 from typing import Any
 
 _PATH_FIELDS = {
+    "language_model",
+    "audio_models",
+    "audio_python",
+    "selection_ranker",
+    "acceptance_calibration",
+    "artist_index",
+    "selection_rules",
     "file",
     "output",
     "cookies",
@@ -16,6 +23,23 @@ _PATH_FIELDS = {
     "decision_calibration_log",
 }
 _BOOLEAN_FIELDS = {
+    "resume",
+    "performance",
+    "fixed_workers",
+    "no_performance_history",
+    "audit_library",
+    "compare_finalists",
+    "deep_search",
+    "no_pipeline",
+    "no_cache",
+    "use_aria2c",
+    "no_channel_search",
+    "backfill_channels",
+    "kev_low_memory",
+    "kev_fused",
+    "tui",
+    "quiet",
+    "active_review",
     "musicbrainz",
     "skip_fingerprint",
     "force_fingerprint",
@@ -40,6 +64,10 @@ _BOOLEAN_FIELDS = {
     "repair",
 }
 _INTEGER_FIELDS = {
+    "decision_questions",
+    "decision_in_flight",
+    "fingerprint_concurrency",
+    "fragment_concurrency",
     "limit",
     "max_results",
     "max_duration",
@@ -64,6 +92,8 @@ _INTEGER_FIELDS = {
 }
 _FLOAT_FIELDS = {"decision_threshold", "kev_threshold", "jev_threshold"}
 _STRING_FIELDS = {
+    "audio_language",
+    "acoustid_key",
     "data",
     "url",
     "format",
@@ -179,6 +209,20 @@ def _normalize_value(key: str, value: Any, profile_name: str) -> Any:
         if not isinstance(value, str) or not value.strip():
             raise ProfileError(f"Option '{key}' in profile '{profile_name}' must be a path")
         return Path(value)
+    if key == "stage_workers":
+        if not isinstance(value, list) or any(type(n) is not int for n in value):
+            raise ProfileError(
+                f"Option '{key}' in profile '{profile_name}' must be an integer list"
+            )
+        return value
+    if key == "compare_audio":
+        if (
+            not isinstance(value, list)
+            or len(value) != 2
+            or not all(isinstance(v, str) and v.strip() for v in value)
+        ):
+            raise ProfileError(f"Option '{key}' in profile '{profile_name}' must contain two paths")
+        return list(map(Path, value))
     if key == "delay":
         if not isinstance(value, list) or len(value) != 2:
             raise ProfileError(f"Option 'delay' in profile '{profile_name}' must have two values")

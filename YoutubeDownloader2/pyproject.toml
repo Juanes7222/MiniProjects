@@ -23,6 +23,9 @@ classifiers = [
 ]
 
 dependencies = [
+    "rich>=13.7",
+    "textual>=8.2,<9",
+    "audioop-lts; python_version >= '3.13'",
     "yt-dlp>=2024.1.0",
     "mutagen>=1.47",
     "requests>=2.31",

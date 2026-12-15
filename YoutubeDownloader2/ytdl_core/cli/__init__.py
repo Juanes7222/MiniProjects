@@ -28,14 +28,12 @@ import threading
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ..config import Config
 from ..core import MusicDownloader
 from ..decider_server import DeciderServerError, DeciderServerManager
 from ..kev_server import KevServerError, KevServerManager
 from ..result import DownloadResult
 from ..fingerprint import configure_fpcalc
 from ..utils import check_ffmpeg
-from ..cache import caches
 
 if TYPE_CHECKING:
     from rich.console import Console
@@ -61,7 +59,10 @@ def report_unverified(console: "Console", results: list[DownloadResult], output_
     from rich.panel import Panel
 
     unverified = [
-        r for r in results if r.decision_needs_review or (r.status in ("downloaded", "verified") and not r.fingerprint_verified)
+        r
+        for r in results
+        if r.decision_needs_review
+        or (r.status in ("downloaded", "verified") and not r.fingerprint_verified)
     ]
     if not unverified:
         return
@@ -120,6 +121,8 @@ def main() -> None:
     )
     from .action_summary import print_action_summary
     from .arg_parser import parse_args
+    from .commands import interactive_terminal
+    from .inputs import pending_session, songs_from_json
     from .dry_run import dry_run_table
     from .interactive import make_interactive_confirm, make_interactive_selector
     from .rich_ui import RichEvents
@@ -131,7 +134,9 @@ def main() -> None:
         if callable(reconfigure):
             reconfigure(encoding="utf-8", errors="replace")
 
-    if sys.argv[1:] in ([], ["--tui"]) and sys.stdin.isatty() and sys.stdout.isatty():
+    if sys.argv[1:] == ["--tui"] and not interactive_terminal():
+        raise SystemExit("--tui requiere una terminal interactiva.")
+    if sys.argv[1:] in ([], ["--tui"]) and interactive_terminal():
         try:
             from .tui_start import Launcher
         except ModuleNotFoundError as exc:
@@ -146,120 +151,48 @@ def main() -> None:
     tui = getattr(args, "tui", False)
     quiet = getattr(args, "quiet", False)
     if tui:
-        if not sys.stdin.isatty() or not sys.stdout.isatty():
+        if not interactive_terminal():
             raise SystemExit("--tui requiere una terminal interactiva.")
         try:
             from .tui import Dashboard
             from .tui_events import TerminalEvents
         except ModuleNotFoundError as exc:
-            raise SystemExit(f"Falta {exc.name}. Instala el panel con pip install -e .[tui]") from exc
-    config = Config()
-    config.ADAPT_WORKERS = not getattr(args, "fixed_workers", False)
-    config.PERFORMANCE_HISTORY = not getattr(args, "no_performance_history", False)
-    config.DEEP_SEARCH = getattr(args, "deep_search", False)
-    try:
-        if getattr(args, "selection_rules", None):
-            from ..matching import load_rules
-            config.SELECTION_RULES_PATH = str(args.selection_rules)
-            config.SELECTION_RULES = load_rules(args.selection_rules)
-        if getattr(args, "selection_ranker", None):
-            from ..learned import load_ranker
-            config.SELECTION_RANKER = load_ranker(args.selection_ranker)
-        config.COMPARE_FINALISTS = getattr(args, "compare_finalists", False)
-        if getattr(args, "artist_index", None):
-            from ..discography import load_index
-            config.ARTIST_INDEX = load_index(args.artist_index)
-        if getattr(args, "acceptance_calibration", None):
-            from ..learned import load_acceptance
-            config.ACCEPTANCE_CALIBRATION = load_acceptance(args.acceptance_calibration)
-        if getattr(args, "language_model", None):
-            if not args.language_model.is_dir():
-                raise ValueError("Expected a local faster-whisper directory")
-            config.LANGUAGE_MODEL=str(args.language_model)
-        if getattr(args, "audio_models", None):
-            folder = args.audio_models.resolve()
-            for name in ("hdemucs_high_trained.pt", "whisper-small/model.bin", "whisper-small/tokenizer.json"):
-                if not (folder / name).is_file():
-                    raise ValueError(f"Missing audio model file: {name}")
-            if args.audio_python and not args.audio_python.is_file():
-                raise ValueError("Missing audio interpreter")
-            config.AUDIO_MODELS = str(folder)
-            config.AUDIO_PYTHON = str(args.audio_python.resolve()) if args.audio_python else ""
-            config.AUDIO_LANGUAGE = (args.audio_language or "").lower()
-    except (OSError,TypeError,ValueError,KeyError) as exc:
-        raise SystemExit(f"Selection options: {exc}") from exc
-    if getattr(args, "decision_questions", None):
-        config.DECISION_MAX_QUESTIONS = args.decision_questions
+            raise SystemExit(
+                f"Falta {exc.name}. Instala el panel con pip install -e .[tui] o usa --cli"
+            ) from exc
+    from .settings import build_config
 
+    config = build_config(args)
     log_fh = None
     if args.log_file:
-        args.log_file.parent.mkdir(parents=True, exist_ok=True)
-        log_fh = args.log_file.open("w", encoding="utf-8")
-        console = Console(record=True, file=log_fh)
+        try:
+            inputs = [
+                args.file,
+                args.profiles_path,
+                args.selection_rules,
+                args.artist_index,
+                args.cookies,
+                *(args.compare_audio or []),
+            ]
+            if any(path and path.resolve() == args.log_file.resolve() for path in inputs):
+                raise SystemExit("--log-file no puede reemplazar un archivo de entrada")
+            args.log_file.parent.mkdir(parents=True, exist_ok=True)
+            log_fh = args.log_file.open("w", encoding="utf-8")
+        except OSError as exc:
+            raise SystemExit(f"No se pudo abrir el registro · {exc}") from exc
+        console = Console(file=log_fh)
     else:
         console = Console(quiet=True) if quiet else Console()
 
-    if getattr(args, "compare_audio", None) or getattr(args, "performance", False):
-        import sqlite3
-        import subprocess
-        from ..audio_match import compare_files, describe
-        from ..performance import print_history
+    from .offline import run_offline
 
+    if args.compare_audio or args.performance or args.audit_library:
         try:
-            if args.compare_audio:
-                console.print(
-                    describe(compare_files(*args.compare_audio, cache=not args.no_cache)),
-                    markup=False,
-                )
-            else:
-                print_history(args.output, config.SELECTION_RULES, console)
-        except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError) as exc:
-            raise SystemExit(f"No se pudo completar la consulta · {exc}") from exc
+            run_offline(args, config, console)
         finally:
             if log_fh:
                 log_fh.close()
         return
-
-    if getattr(args, "audit_library", False):
-        from ..library_audit import audit_report
-        from ..json_io import write_json_atomic
-
-        try:
-            state = json.loads((args.output / config.STATE_FILE).read_text(encoding="utf-8-sig"))
-            if not isinstance(state, dict) or not isinstance(state.get("downloads"), dict):
-                raise ValueError("El estado de descarga no es válido.")
-            report = audit_report(state, config.SELECTION_RULES)
-            target = args.output / "selection_audit.json"
-            write_json_atomic(target, report)
-            console.print(
-                f"{report['inspected']} registros · {report['flagged']} para revisar · {target}",
-                markup=False,
-            )
-        except (OSError, ValueError) as exc:
-            raise SystemExit(f"Auditoría incompleta · {exc}") from exc
-        finally:
-            if log_fh:
-                log_fh.close()
-        return
-
-    check_ffmpeg(console)
-
-    # Resolved once, through the same helper the library uses, so the banner and
-    # the downloader cannot disagree about whether fingerprinting is available.
-    fpcalc_path = configure_fpcalc()
-    if not fpcalc_path:
-        console.print(
-            Panel(
-                "[yellow]fpcalc (Chromaprint) not found. "
-                "Audio fingerprint verification is disabled.[/yellow]\n\n"
-                "  Ubuntu/Debian : sudo apt install libchromaprint-tools\n"
-                "  macOS         : brew install chromaprint\n"
-                "  Windows       : https://acoustid.org/chromaprint\n\n"
-                "The --acoustid-key flag will be ignored until fpcalc is installed.",
-                title="[bold yellow] fpcalc Not Found[/bold yellow]",
-                border_style="yellow",
-            )
-        )
 
     songs: dict[str, list[str]]
     pairs: list[tuple[str, str]]
@@ -288,30 +221,17 @@ def main() -> None:
         elif args.url:
             songs = {}
             pairs = []
-        elif args.file:
-            with args.file.open("r", encoding="utf-8") as fh:
-                file_songs: dict[str, list[str]] = json.load(fh)
-            songs = {
-                str(artist): [str(song) for song in (lst or [])]
-                for artist, lst in file_songs.items()
-            }
-            pairs = [(artist, song) for artist, lst in songs.items() for song in (lst or [])]
         else:
-            data_songs: dict[str, list[str]] = json.loads(args.data)
-            songs = {
-                str(artist): [str(song) for song in (lst or [])]
-                for artist, lst in data_songs.items()
-            }
-            pairs = [(artist, song) for artist, lst in songs.items() for song in (lst or [])]
-    except (json.JSONDecodeError, OSError) as exc:
-        console.print(
-            Panel(
-                f"[red]{exc}[/red]",
-                title="[bold red] Input Error[/bold red]",
-                border_style="red",
-            )
-        )
-        sys.exit(1)
+            if args.resume:
+                args.resume_session, args.format, songs = pending_session(args.output)
+                args.skip_existing = True
+            else:
+                songs = songs_from_json(args.file, args.data)
+            pairs = [(artist, song) for artist, titles in songs.items() for song in titles]
+    except (ValueError, OSError) as exc:
+        if log_fh:
+            log_fh.close()
+        raise SystemExit(f"Lista de canciones inválida · {exc}") from exc
 
     if args.retry and not songs:
         console.print(
@@ -325,40 +245,60 @@ def main() -> None:
             log_fh.close()
         return
 
-    total = len(pairs)
+    if args.update_json and not args.file:
+        raise SystemExit("--update-json requiere una lista en un archivo")
+    if not (args.dry_run or (args.review and tui)):
+        check_ffmpeg(console)
+    fpcalc_path = configure_fpcalc() if not (args.dry_run or args.review) else None
+    if not tui:
+        if not fpcalc_path and not (args.dry_run or args.review):
+            console.print(
+                Panel(
+                    "[yellow]fpcalc (Chromaprint) not found. "
+                    "Audio fingerprint verification is disabled.[/yellow]\n\n"
+                    "  Ubuntu/Debian : sudo apt install libchromaprint-tools\n"
+                    "  macOS         : brew install chromaprint\n"
+                    "  Windows       : https://acoustid.org/chromaprint\n\n"
+                    "The --acoustid-key flag will be ignored until fpcalc is installed.",
+                    title="[bold yellow] fpcalc Not Found[/bold yellow]",
+                    border_style="yellow",
+                )
+            )
 
-    acoustid_status = (
-        f"enabled ({Path(fpcalc_path).name})"
-        if (args.acoustid_key and fpcalc_path)
-        else "disabled"
-        if not args.acoustid_key
-        else "key provided but fpcalc not found"
-    )
-    console.print(
-        Panel(
-            f"[bold]Output dir:[/bold] {args.output.resolve()}\n"
-            f"[bold]Format:[/bold] {args.format} @ {args.quality} kbps\n"
-            f"[bold]Workers:[/bold] {args.workers} | "
-            f"[bold]Total songs:[/bold] {total}\n"
-            f"[bold]Sources:[/bold] {' -> '.join(args.sources)}\n"
-            f"[bold]MusicBrainz:[/bold] {'enabled' if args.musicbrainz else 'disabled'} | "
-            f"[bold]Dry run:[/bold] {'yes' if args.dry_run else 'no'}\n"
-            f"[bold]AcoustID:[/bold] {acoustid_status}\n"
-            f"[bold]Fingerprint:[/bold] "
-            f"{'strict (download blocked unless confirmed)' if args.fingerprint_mode == 'strict' else 'lenient (report unverified)'}\n"
-            f"[bold]Decision provider:[/bold] "
-            f"{'Kev' if args.kev else 'Jev' if args.jev else 'Decider' if args.decider else 'heuristic'} | "
-            f"[bold]Threshold:[/bold] "
-            f"{args.decision_threshold:.2f} | "
-            f"[bold]Runs:[/bold] "
-            f"{args.decision_runs}\n"
-            f"[bold]Silence check:[/bold] "
-            f"{'disabled' if args.no_silence_check else 'enabled'} | "
-            f"[bold]Score threshold:[/bold] {args.score_threshold}",
-            title="[bold cyan] YT Music Downloader v2.0[/bold cyan]",
-            border_style="cyan",
+        total = len(pairs)
+
+        acoustid_status = (
+            f"enabled ({Path(fpcalc_path).name})"
+            if (args.acoustid_key and fpcalc_path)
+            else "disabled"
+            if not args.acoustid_key
+            else "key provided but fpcalc not found"
         )
-    )
+        console.print(
+            Panel(
+                f"[bold]Output dir:[/bold] {args.output.resolve()}\n"
+                f"[bold]Format:[/bold] {args.format} @ {args.quality} kbps\n"
+                f"[bold]Workers:[/bold] {args.workers} | "
+                f"[bold]Total songs:[/bold] {total}\n"
+                f"[bold]Sources:[/bold] {' -> '.join(args.sources)}\n"
+                f"[bold]MusicBrainz:[/bold] {'enabled' if args.musicbrainz else 'disabled'} | "
+                f"[bold]Dry run:[/bold] {'yes' if args.dry_run else 'no'}\n"
+                f"[bold]AcoustID:[/bold] {acoustid_status}\n"
+                f"[bold]Fingerprint:[/bold] "
+                f"{'strict (download blocked unless confirmed)' if args.fingerprint_mode == 'strict' else 'lenient (report unverified)'}\n"
+                f"[bold]Decision provider:[/bold] "
+                f"{'Kev' if args.kev else 'Jev' if args.jev else 'Decider' if args.decider else 'heuristic'} | "
+                f"[bold]Threshold:[/bold] "
+                f"{args.decision_threshold:.2f} | "
+                f"[bold]Runs:[/bold] "
+                f"{args.decision_runs}\n"
+                f"[bold]Silence check:[/bold] "
+                f"{'disabled' if args.no_silence_check else 'enabled'} | "
+                f"[bold]Score threshold:[/bold] {args.score_threshold}",
+                title="[bold cyan] YT Music Downloader v2.0[/bold cyan]",
+                border_style="cyan",
+            )
+        )
 
     from ..utils import normalize_title
 
@@ -503,34 +443,6 @@ def main() -> None:
     force_fingerprint = args.force_fingerprint or (
         args.fingerprint_mode == "lenient" and bool(args.acoustid_key) and not args.skip_fingerprint
     )
-
-    # Pipeline / cache overrides are applied to the config before the downloader
-    # reads it, so the stage sizes, the fingerprint semaphore and the cache all
-    # agree on one set of numbers.
-    if getattr(args, "no_pipeline", False):
-        config.PIPELINE_ENABLED = False
-    if getattr(args, "fingerprint_concurrency", None):
-        config.FP_CONCURRENCY = max(1, int(args.fingerprint_concurrency))
-    if getattr(args, "decision_timeout", None):
-        config.DECISION_TIMEOUT_SECONDS = max(1, int(args.decision_timeout))
-    if getattr(args, "decision_questions", None):
-        config.DECISION_MAX_QUESTIONS = max(1, int(args.decision_questions))
-    if getattr(args, "decision_in_flight", None):
-        config.DECISION_MAX_IN_FLIGHT = max(1, int(args.decision_in_flight))
-    if getattr(args, "decision_calibration_log", None):
-        config.DECISION_CALIBRATION_LOG = str(args.decision_calibration_log)
-    stage_workers = getattr(args, "stage_workers", None) or []
-    for attribute, value in zip(
-        ("SEARCH_WORKERS", "VERIFY_WORKERS", "DOWNLOAD_WORKERS", "POST_WORKERS"), stage_workers
-    ):
-        setattr(config, attribute, max(1, int(value)))
-    if getattr(args, "no_cache", False):
-        config.CACHE_ENABLED = False
-        caches.disable()
-    if getattr(args, "use_aria2c", False):
-        config.USE_ARIA2C = True
-    if getattr(args, "fragment_concurrency", None):
-        config.FRAGMENT_CONCURRENCY = max(1, int(args.fragment_concurrency))
 
     try:
         dl = MusicDownloader(
@@ -714,6 +626,10 @@ def main() -> None:
             match_title=args.match_title,
             reject_title=args.reject_title,
         )
+        if args.report:
+            from ..reports import export_report
+
+            export_report([r.to_dict() for r in url_results or []], args.output, args.report)
         queue_stats = record_retry_queue(args.output, url_results or [])
         print_action_summary(
             console,
@@ -742,7 +658,7 @@ def main() -> None:
             load_retry_details(args.output),
         )
 
-    if not (getattr(args, "verify", False) or getattr(args, "repair", False)) and args.report:
+    if not (args.verify or args.repair) and args.report:
         console.print(f"[green]  Reports saved to: {args.output.resolve()}[/green]")
 
     if log_fh:

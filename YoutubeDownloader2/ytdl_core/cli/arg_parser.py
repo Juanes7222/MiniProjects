@@ -8,6 +8,8 @@ a fully-validated ``argparse.Namespace``.
 from __future__ import annotations
 
 import argparse
+import math
+import re
 import sys
 from pathlib import Path
 
@@ -18,6 +20,7 @@ from ..decider_server import (
 )
 from ..decider_server import DEFAULT_PACKAGE as _DECIDER_DEFAULT_PACKAGE
 from ..profiles import ProfileError, load_profile
+from .commands import MODES, PROVIDERS, SOURCES, expand, overview, validate_command
 
 _CONFIG = Config()
 
@@ -73,15 +76,7 @@ def _warn_deprecated_flags(argv: list[str] | None) -> None:
 
 
 def _explicit_source_options(argv: list[str] | None) -> set[str]:
-    option_map = {
-        "--file": "file",
-        "--data": "data",
-        "--url": "url",
-        "--retry": "retry",
-        "--audit-library": "audit_library",
-        "--compare-audio": "compare_audio",
-        "--performance": "performance",
-    }
+    option_map = {"--" + key.replace("_", "-"): key for key in SOURCES}
     tokens = list(argv) if argv is not None else sys.argv[1:]
     return {
         option_map[token.split("=", 1)[0]]
@@ -109,27 +104,33 @@ def _validate_profile_choices(
             )
 
 
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+def build_parser() -> argparse.ArgumentParser:
+    from .. import __version__
+
     p = argparse.ArgumentParser(
         prog="ytdl",
-        description="YT Music Downloader v2.0 -- batch audio download with metadata",
+        usage="ytdl [comando] [opciones]",
+        description=overview(),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         allow_abbrev=False,
-        epilog=(
-            "Examples:\n"
-            "  ytdl --file songs.json\n"
-            "  ytdl --file songs.json --format mp3 --quality 320 "
-            "--workers 3 --musicbrainz --report json\n"
-            "  ytdl --file songs.json --acoustid-key KEY --quality 320\n"
-            "  ytdl --file songs.json --skip-fingerprint --no-silence-check\n"
-            '  ytdl --data \'{"Radiohead": ["Creep"]}\' --dry-run\n'
-            "  ytdl --profile high-quality --file songs.json\n"
-            "  ytdl --output ./downloads --retry"
-        ),
     )
+    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    ui = p.add_argument_group("Interfaz y sesión")
+    inputs = p.add_argument_group("Lista, URL o consulta local")
+    operations = p.add_argument_group("Operación y revisión")
+    output = p.add_argument_group("Archivos, formato e informes")
+    parallel = p.add_argument_group("Workers, red y caché")
+    search = p.add_argument_group("Búsqueda, filtros y selección")
+    audio = p.add_argument_group("Audio, idioma y verificación")
+    models = p.add_argument_group("Modelo de decisión")
+    kev = p.add_argument_group("Kev local")
+    decider = p.add_argument_group("Decider local")
 
-    src = p.add_mutually_exclusive_group()
-    src.add_argument("--file", metavar="PATH", type=Path)
+    src = inputs.add_mutually_exclusive_group()
+    src.add_argument("--resume", action="store_true", help="Reanudar el último lote del panel")
+    src.add_argument(
+        "--file", metavar="PATH", type=Path, help="Archivo JSON con canciones por artista"
+    )
     src.add_argument(
         "--compare-audio",
         metavar=("FILE", "REFERENCE"),
@@ -142,10 +143,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Show recent batch timings and reviewed precision",
     )
-    p.add_argument(
+    parallel.add_argument(
         "--fixed-workers", action="store_true", help="Keep the configured concurrency fixed"
     )
-    p.add_argument(
+    parallel.add_argument(
         "--no-performance-history", action="store_true", help="Do not store batch metrics"
     )
     src.add_argument(
@@ -153,7 +154,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Write a local selection_audit.json for the existing download state",
     )
-    src.add_argument("--data", metavar="JSON_STR")
+    src.add_argument("--data", metavar="JSON_STR", help="Lista JSON escrita en el comando")
     src.add_argument(
         "--url",
         metavar="URL",
@@ -166,39 +167,47 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Retry songs saved in the output directory retry queue",
     )
 
-    p.add_argument(
+    ui.add_argument(
         "--profile",
         metavar="NAME",
         help="Apply a profile from profiles.toml",
     )
-    p.add_argument(
+    ui.add_argument(
         "--profiles-file",
         metavar="PATH",
         type=Path,
         help="Path to profiles.toml",
     )
 
-    p.add_argument("--output", metavar="DIR", type=Path, default=Path(_CONFIG.DEFAULT_OUTPUT_DIR))
-    p.add_argument(
+    output.add_argument(
+        "--output",
+        metavar="DIR",
+        type=Path,
+        default=Path(_CONFIG.DEFAULT_OUTPUT_DIR),
+        help="Carpeta de la biblioteca",
+    )
+    output.add_argument(
         "--format",
         metavar="FORMAT",
         choices=_CONFIG.SUPPORTED_FORMATS,
         default=_CONFIG.DEFAULT_FORMAT,
     )
-    p.add_argument(
+    output.add_argument(
         "--quality",
         metavar="QUALITY",
         default=_CONFIG.DEFAULT_QUALITY,
         help="Audio bitrate (128, 192, 320) or video height (360, 480, 720, 1080, etc.)",
     )
-    p.add_argument(
+    search.add_argument(
         "--limit",
         metavar="INT",
         type=int,
         help="Limit number of downloads from a URL (e.g. for playlists)",
     )
-    p.add_argument("--max-results", metavar="INT", type=int, default=_CONFIG.DEFAULT_MAX_RESULTS)
-    p.add_argument(
+    search.add_argument(
+        "--max-results", metavar="INT", type=int, default=_CONFIG.DEFAULT_MAX_RESULTS
+    )
+    search.add_argument(
         "--max-duration",
         metavar="INT",
         type=int,
@@ -209,7 +218,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "applied unless this flag is given explicitly."
         ),
     )
-    p.add_argument(
+    search.add_argument(
         "--min-duration",
         metavar="INT",
         type=int,
@@ -220,11 +229,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "applied unless this flag is given explicitly."
         ),
     )
-    p.add_argument(
-        "--fuzzy-threshold", metavar="INT", type=int, default=_CONFIG.DEFAULT_FUZZY_THRESHOLD
+    search.add_argument(
+        "--fuzzy-threshold",
+        metavar="INT",
+        type=int,
+        default=_CONFIG.DEFAULT_FUZZY_THRESHOLD,
+        help=argparse.SUPPRESS,
     )
-    p.add_argument("--workers", metavar="INT", type=int, default=_CONFIG.DEFAULT_WORKERS)
-    p.add_argument(
+    parallel.add_argument(
+        "--workers",
+        metavar="INT",
+        type=int,
+        default=_CONFIG.DEFAULT_WORKERS,
+        help="Concurrencia base (por defecto %(default)s)",
+    )
+    parallel.add_argument(
         "--delay",
         metavar="FLOAT",
         type=float,
@@ -236,7 +255,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "actually exhausted."
         ),
     )
-    p.add_argument(
+    models.add_argument(
         "--decision-timeout",
         "--kev-timeout",
         dest="decision_timeout",
@@ -250,41 +269,62 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "and still works."
         ),
     )
-    p.add_argument(
+    audio.add_argument(
         "--language-model",
         type=Path,
         help="Local faster-whisper model directory for explicit language preferences",
     )
-    p.add_argument(
+    audio.add_argument(
         "--compare-finalists",
         action="store_true",
         help="Compare two temporary YouTube clips with local Chromaprint on a close model decision",
     )
-    p.add_argument("--audio-models", type=Path, help="Local HDemucs and Whisper directory for pre-download checks")
-    p.add_argument("--audio-python", type=Path, help="Isolated interpreter for --audio-models")
-    p.add_argument("--audio-language", help="Default required vocal language, e.g. es (per-song rules take precedence)")
-    p.add_argument("--selection-ranker", type=Path, help="Calibrated logistic or LambdaMART ranking model")
-    p.add_argument("--acceptance-calibration", type=Path, help="Report human acceptance estimates for the matching local model")
-    index_options = p.add_mutually_exclusive_group()
+    audio.add_argument(
+        "--audio-models",
+        type=Path,
+        help="Local HDemucs and Whisper directory for pre-download checks",
+    )
+    audio.add_argument("--audio-python", type=Path, help="Isolated interpreter for --audio-models")
+    audio.add_argument(
+        "--audio-language",
+        help="Default required vocal language, e.g. es (per-song rules take precedence)",
+    )
+    search.add_argument(
+        "--selection-ranker", type=Path, help="Calibrated logistic or LambdaMART ranking model"
+    )
+    search.add_argument(
+        "--acceptance-calibration",
+        type=Path,
+        help="Report human acceptance estimates for the matching local model",
+    )
+    index_options = search.add_mutually_exclusive_group()
     index_options.add_argument(
-        "--artist-index", type=Path,
-        default=Path("artist-index.local.json") if Path("artist-index.local.json").is_file() else None,
+        "--artist-index",
+        type=Path,
+        default=Path("artist-index.local.json")
+        if Path("artist-index.local.json").is_file()
+        else None,
         help="Local album index for retrieval and title weights (default: artist-index.local.json when present)",
     )
-    index_options.add_argument("--no-artist-index", action="store_const", const=None,
-                               dest="artist_index", help="Ignore the local album index")
-    p.add_argument(
+    index_options.add_argument(
+        "--no-artist-index",
+        action="store_const",
+        const=None,
+        dest="artist_index",
+        help="Ignore the local album index",
+    )
+    search.add_argument(
         "--deep-search",
         action="store_true",
         help="Browse up to 40 YouTube Music releases per artist for unresolved songs",
     )
-    p.add_argument(
+    search.add_argument(
         "--selection-rules",
         type=Path,
         default=Path("selection-rules.json") if Path("selection-rules.json").is_file() else None,
         help="JSON file of release preferences and recording feedback",
     )
-    p.add_argument(
+    models.add_argument(
         "--decision-questions",
         metavar="INT",
         type=int,
@@ -294,7 +334,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "the knob that actually bounds decision latency."
         ),
     )
-    p.add_argument(
+    models.add_argument(
         "--decision-in-flight",
         metavar="INT",
         type=int,
@@ -307,7 +347,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "by speed (default: %(default)s)."
         ),
     )
-    p.add_argument(
+    parallel.add_argument(
         "--no-pipeline",
         action="store_true",
         help=(
@@ -315,10 +355,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "verification, download and tagging separately."
         ),
     )
-    p.add_argument(
+    parallel.add_argument(
         "--stage-workers",
         metavar="INT",
-        nargs="*",
+        nargs="+",
         type=int,
         help=(
             "Per-stage thread counts, in pipeline order: search verify download "
@@ -326,20 +366,25 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
         dest="stage_workers",
     )
-    p.add_argument(
+    parallel.add_argument(
         "--no-cache",
         action="store_true",
         help="Ignore and do not write the on-disk candidate/metadata/cover caches.",
     )
-    p.add_argument(
+    parallel.add_argument(
         "--fingerprint-concurrency",
         metavar="INT",
         type=int,
         default=_CONFIG.FP_CONCURRENCY,
         help="How many 90-second partial downloads may be fingerprinted at once.",
     )
-    p.add_argument("--sources", metavar="LIST", default=",".join(_CONFIG.DEFAULT_SOURCES))
-    p.add_argument(
+    search.add_argument(
+        "--sources",
+        metavar="LIST",
+        default=",".join(_CONFIG.DEFAULT_SOURCES),
+        help="youtube,soundcloud,bandcamp,ytmusic_api (por defecto %(default)s)",
+    )
+    parallel.add_argument(
         "--use-aria2c",
         action="store_true",
         help=(
@@ -350,7 +395,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "worth trying where a single connection is throttled or latency is high."
         ),
     )
-    p.add_argument(
+    parallel.add_argument(
         "--fragment-concurrency",
         metavar="INT",
         type=int,
@@ -362,34 +407,34 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "there are no fragments. It applies if formats arrive segmented."
         ),
     )
-    p.add_argument(
+    parallel.add_argument(
         "--cookies-browser",
         metavar="BROWSER",
         choices=["chrome", "firefox", "edge", "safari"],
     )
-    p.add_argument("--cookies", metavar="FILE", type=Path, help="Path to a cookies.txt file")
-    p.add_argument("--proxy", metavar="URL")
-    p.add_argument(
+    parallel.add_argument("--cookies", metavar="FILE", type=Path, help="Path to a cookies.txt file")
+    parallel.add_argument("--proxy", metavar="URL")
+    search.add_argument(
         "--musicbrainz",
         action="store_true",
         help="Enrich tags from MusicBrainz and use it as the duration reference.",
     )
-    p.add_argument(
+    search.add_argument(
         "--no-channel-search",
         action="store_true",
         help="Do not search inside channels that previously delivered this artist.",
     )
-    p.add_argument(
+    search.add_argument(
         "--backfill-channels",
         action="store_true",
         help="Resolve and store the publishing channel of past downloads so the "
         "learned channel trust model is active on this run.",
     )
 
-    p.add_argument("--acoustid-key", metavar="KEY", dest="acoustid_key")
-    p.add_argument("--skip-fingerprint", action="store_true")
-    p.add_argument("--force-fingerprint", action="store_true")
-    p.add_argument(
+    audio.add_argument("--acoustid-key", metavar="KEY", dest="acoustid_key")
+    audio.add_argument("--skip-fingerprint", action="store_true")
+    audio.add_argument("--force-fingerprint", action="store_true")
+    audio.add_argument(
         "--fingerprint-mode",
         choices=["lenient", "strict"],
         default="lenient",
@@ -398,10 +443,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "strict: only download a song when AcoustID confirms it; "
         "unconfirmed songs are marked failed.",
     )
-    p.add_argument(
-        "--score-threshold", metavar="INT", type=int, default=_CONFIG.SCORE_THRESHOLD_REJECT
+    search.add_argument(
+        "--score-threshold",
+        metavar="INT",
+        type=int,
+        default=_CONFIG.SCORE_THRESHOLD_REJECT,
+        help="Mínimo de puntuación compuesta (por defecto %(default)s)",
     )
-    decision = p.add_mutually_exclusive_group()
+    decision = models.add_mutually_exclusive_group()
     decision.add_argument(
         "--jev",
         action="store_true",
@@ -421,19 +470,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "Silicon and CPU."
         ),
     )
-    p.add_argument(
+    kev.add_argument(
         "--kev-url",
         metavar="URL",
         default="http://127.0.0.1:8009",
         help="Kev server URL (default: %(default)s).",
     )
-    p.add_argument(
+    kev.add_argument(
         "--kev-model",
         metavar="MODEL",
         default="kev-latest",
         help="Kev API model name; the server's --run option selects the checkpoint (default: %(default)s).",
     )
-    p.add_argument(
+    kev.add_argument(
         "--kev-run",
         metavar="CHECKPOINT",
         default="jaredpalmer/kev-4b@v1.0",
@@ -442,44 +491,44 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "reproducible; an unpinned name tracks the branch (default: %(default)s)."
         ),
     )
-    p.add_argument(
+    kev.add_argument(
         "--kev-dir",
         metavar="PATH",
         type=Path,
         default=Path.home() / ".cache" / "ytdl" / "kev",
         help="Kev repository directory (default: %(default)s).",
     )
-    p.add_argument(
+    kev.add_argument(
         "--kev-port",
         metavar="INT",
         type=int,
         default=8009,
         help="Local Kev server port (default: %(default)s).",
     )
-    p.add_argument(
+    kev.add_argument(
         "--kev-startup-timeout",
         metavar="INT",
         type=int,
         default=900,
         help="Seconds to wait for Kev startup (default: %(default)s).",
     )
-    p.add_argument(
+    kev.add_argument(
         "--kev-low-memory",
         action="store_true",
         help="Disable CUDA graphs and prefix caching on a newly launched Kev server",
     )
-    p.add_argument(
+    kev.add_argument(
         "--kev-skip-update",
         action="store_true",
         help="Do not pull the latest Kev repository changes.",
     )
-    p.add_argument(
+    decider.add_argument(
         "--decider-url",
         metavar="URL",
         default="http://127.0.0.1:8010",
         help="Decider server URL (default: %(default)s).",
     )
-    p.add_argument(
+    decider.add_argument(
         "--decider-model",
         metavar="MODEL",
         default=None,
@@ -489,7 +538,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "the checkpoint after the version in its own config."
         ),
     )
-    p.add_argument(
+    decider.add_argument(
         "--decider-run",
         metavar="CHECKPOINT",
         default="Mapika/decider-4b@v2",
@@ -502,28 +551,28 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "a big GPU: Mapika/decider-12b."
         ),
     )
-    p.add_argument(
+    decider.add_argument(
         "--decider-dir",
         metavar="PATH",
         type=Path,
         default=Path.home() / ".cache" / "ytdl" / "decider",
         help="Decider virtual environment directory (default: %(default)s).",
     )
-    p.add_argument(
+    decider.add_argument(
         "--decider-port",
         metavar="INT",
         type=int,
         default=8010,
         help="Local Decider server port (default: %(default)s).",
     )
-    p.add_argument(
+    decider.add_argument(
         "--decider-startup-timeout",
         metavar="INT",
         type=int,
         default=900,
         help="Seconds to wait for Decider startup (default: %(default)s).",
     )
-    p.add_argument(
+    decider.add_argument(
         "--decider-package",
         metavar="SPEC",
         default=_DECIDER_DEFAULT_PACKAGE,
@@ -532,12 +581,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "(default: %(default)s)."
         ),
     )
-    p.add_argument(
+    decider.add_argument(
         "--decider-skip-install",
         action="store_true",
         help="Do not create or update the Decider virtual environment.",
     )
-    p.add_argument(
+    decider.add_argument(
         "--decider-device",
         metavar="DEVICE",
         default=None,
@@ -547,7 +596,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "not."
         ),
     )
-    p.add_argument(
+    decider.add_argument(
         "--decider-graphs-t",
         metavar="LIST",
         default=_DECIDER_DEFAULT_GRAPH_T_BUCKETS,
@@ -560,7 +609,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "length cells would only sit unused on the GPU."
         ),
     )
-    p.add_argument(
+    decider.add_argument(
         "--decider-graphs-b",
         metavar="LIST",
         default=_DECIDER_DEFAULT_GRAPH_B_BUCKETS,
@@ -571,7 +620,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "serial; raise --decision-in-flight first, and only then touch this."
         ),
     )
-    fused_group = p.add_mutually_exclusive_group()
+    fused_group = decider.add_mutually_exclusive_group()
     fused_group.add_argument(
         "--decider-kernels",
         dest="decider_kernels",
@@ -587,7 +636,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         const=False,
         help="Decline the GDN Triton kernels; PyTorch's reference path is used instead.",
     )
-    fused = p.add_mutually_exclusive_group()
+    fused = kev.add_mutually_exclusive_group()
     fused.add_argument(
         "--kev-fused",
         dest="kev_fused",
@@ -608,7 +657,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         const=False,
         help="Decline Kev's fused Qwen3.5 kernels without probing.",
     )
-    p.add_argument(
+    models.add_argument(
         "--decision-threshold",
         "--jev-threshold",
         "--kev-threshold",
@@ -622,7 +671,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "are the former names and still work."
         ),
     )
-    p.add_argument(
+    models.add_argument(
         "--decision-calibration-log",
         dest="decision_calibration_log",
         metavar="PATH",
@@ -634,7 +683,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "real data instead of against a sample; empty (the default) writes nothing."
         ),
     )
-    p.add_argument(
+    models.add_argument(
         "--decision-runs",
         "--jev-runs",
         "--kev-runs",
@@ -653,11 +702,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "the former names and still work."
         ),
     )
-    p.add_argument("--no-silence-check", action="store_true")
+    audio.add_argument("--no-silence-check", action="store_true")
 
-    p.add_argument("--skip-existing", action="store_true")
-    p.add_argument("--update-json", action="store_true")
-    p.add_argument(
+    output.add_argument(
+        "--skip-existing", action="store_true", help="Omitir archivos ya descargados"
+    )
+    output.add_argument(
+        "--update-json",
+        action="store_true",
+        help="Reemplazar la lista de entrada con estados por canción",
+    )
+    output.add_argument(
         "--report",
         metavar="FORMAT",
         action="append",
@@ -665,47 +720,65 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=[],
         dest="report",
     )
-    p.add_argument("--dry-run", action="store_true")
-    p.add_argument("--tui", action="store_true", help="Open the interactive terminal dashboard (install [tui])")
-    p.add_argument("--quiet", action="store_true", help="Suppress regular terminal output for automation")
-    p.add_argument("--interactive", action="store_true")
-    p.add_argument(
+    operations.add_argument("--dry-run", action="store_true", help="Buscar sin descargar")
+    interface = ui.add_mutually_exclusive_group()
+    interface.add_argument(
+        "--tui",
+        action="store_true",
+        default=None,
+        help="Exigir el panel interactivo (automático en terminales)",
+    )
+    interface.add_argument(
+        "--cli",
+        "--no-tui",
+        dest="tui",
+        action="store_false",
+        default=None,
+        help="Salida lineal sin abrir el panel",
+    )
+    ui.add_argument(
+        "--quiet", action="store_true", help="Suppress regular terminal output for automation"
+    )
+    operations.add_argument(
+        "--interactive", action="store_true", help="Confirmar cada selección en modo lineal"
+    )
+    operations.add_argument(
         "--select",
         action="store_true",
         help="Interactive candidate selection: browse all results and pick which to download",
     )
-    p.add_argument(
+    operations.add_argument(
         "--preview",
         action="store_true",
         help="Enable audio preview in --select mode (requires ffplay)",
     )
-    p.add_argument(
+    operations.add_argument(
         "--video-preview",
         action="store_true",
         help="Enable video preview in --select mode (requires ffplay)",
     )
-    p.add_argument(
+    operations.add_argument(
         "--preview-seconds",
         metavar="INT",
         type=int,
         default=15,
         help="Preview duration in seconds (default: 15)",
     )
-    p.add_argument("--log-file", metavar="FILE", type=Path)
-    p.add_argument(
+    output.add_argument("--log-file", metavar="FILE", type=Path)
+    search.add_argument(
         "--match-title",
         metavar="REGEX",
         type=str,
         help="Include only videos matching this regex in the title",
     )
-    p.add_argument(
+    search.add_argument(
         "--reject-title",
         metavar="REGEX",
         type=str,
         help="Exclude videos matching this regex in the title",
     )
 
-    mode = p.add_mutually_exclusive_group()
+    mode = operations.add_mutually_exclusive_group()
     mode.add_argument(
         "--verify",
         action="store_true",
@@ -723,15 +796,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "re-download, re-run fingerprint, or listen before deciding.",
     )
 
-    p.add_argument("--active-review", action="store_true", help="Prioritize uncertain and diverse recordings in --review")
-    p.add_argument(
+    operations.add_argument(
+        "--active-review",
+        action="store_true",
+        help="Prioritize uncertain and diverse recordings in --review",
+    )
+    operations.add_argument(
         "--review-only-suspects",
         action="store_true",
         help="In --review, only show files AcoustID matched to a different song "
         "(suspected wrong downloads).",
     )
 
-    p.add_argument(
+    operations.add_argument(
         "--review-clip-seconds",
         metavar="INT",
         type=int,
@@ -739,6 +816,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Length in seconds of the listening clip used by --review (default: 12)",
     )
 
+    return p
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    p = build_parser()
+    argv, command = expand(argv, p)
     known, _ = p.parse_known_args(argv)
     if known.profiles_file and not known.profile:
         p.error("--profiles-file requires --profile")
@@ -749,7 +832,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         allowed_keys = {
             action.dest
             for action in p._actions
-            if action.dest not in {"help", "profile", "profiles_file"}
+            if action.dest not in {"help", "version", "profile", "profiles_file"}
         }
         try:
             profiles_path, settings = load_profile(
@@ -760,31 +843,28 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         except ProfileError as error:
             p.error(str(error))
 
-        explicit_sources = _explicit_source_options(argv)
-        if explicit_sources:
-            for option in (
-                "file",
-                "data",
-                "url",
-                "retry",
-                "audit_library",
-                "compare_audio",
-                "performance",
-            ):
+        if _explicit_source_options(argv):
+            for option in SOURCES:
                 settings.pop(option, None)
-        profile_sources = [
-            option
-            for option in (
-                "file",
-                "data",
-                "url",
-                "retry",
-                "audit_library",
-                "compare_audio",
-                "performance",
-            )
-            if settings.get(option)
-        ]
+        for group in (PROVIDERS, MODES):
+            if any(getattr(known, key) for key in group):
+                for key in group:
+                    settings.pop(key, None)
+        if known.decider or known.jev:
+            settings.pop("kev_low_memory", None)
+        if (
+            known.review
+            or known.dry_run
+            or known.audit_library
+            or known.performance
+            or known.compare_audio
+        ):
+            settings.pop("report", None)
+        if known.tui is not None or known.quiet:
+            settings.pop("tui", None)
+        if known.tui is True:
+            settings.pop("quiet", None)
+        profile_sources = [option for option in SOURCES if settings.get(option)]
         if len(profile_sources) > 1:
             p.error(
                 f"Profile '{known.profile}' defines multiple sources: {', '.join(profile_sources)}"
@@ -793,10 +873,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         p.set_defaults(**settings)
 
     args = p.parse_args(argv)
-    if args.tui and (args.quiet or args.interactive or args.select or args.url or args.repair):
-        p.error("--tui is incompatible with --quiet, --interactive, --select, --url and --repair")
-    if args.tui and args.dry_run and (args.review or args.verify):
-        p.error("--tui --dry-run cannot be combined with --review or --verify")
+    validate_command(p, args, command)
     if args.quiet and (args.interactive or args.select or args.review):
         p.error("--quiet cannot be combined with interactive prompts or --review")
     args.profiles_path = profiles_path
@@ -820,17 +897,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         or args.jev
     ):
         p.error("Offline reports and comparisons cannot be combined with another operation")
-    sources = [
-        args.file,
-        args.data,
-        args.url,
-        args.retry,
-        args.audit_library,
-        args.compare_audio,
-        args.performance,
-    ]
+    sources = [getattr(args, key) for key in SOURCES]
     if sum(source is not None and source is not False for source in sources) != 1:
-        p.error("Choose one source, --audit-library, --performance or --compare-audio")
+        p.error("Indica un comando o una fuente. Consulta ytdl --help")
 
     if args.url:
         if args.audio_models:
@@ -850,12 +919,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         p.error("--active-review requires --review")
     if (args.audio_python or args.audio_language) and not args.audio_models:
         p.error("--audio-python and --audio-language require --audio-models")
-    if args.audio_language and not (args.audio_language.isascii() and args.audio_language.isalpha() and 2 <= len(args.audio_language) <= 3):
+    if args.audio_language and not (
+        args.audio_language.isascii()
+        and args.audio_language.isalpha()
+        and 2 <= len(args.audio_language) <= 3
+    ):
         p.error("Expected a two or three letter --audio-language code")
     if args.review_only_suspects and not args.review:
         p.error("--review-only-suspects requires --review")
-    if args.review and (args.verify or args.repair):
-        p.error("--review cannot be combined with --verify or --repair")
     if args.kev_low_memory and not args.kev:
         p.error("--kev-low-memory requires --kev")
     if not 1 <= args.kev_port <= 65535:
@@ -878,12 +949,89 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         p.error("--decision-in-flight must be at least 1")
     _reject_provider_conflicts(p, args)
     _warn_deprecated_flags(argv)
+    if "fuzzy_threshold" in settings or any(
+        token.split("=", 1)[0] == "--fuzzy-threshold" for token in argv
+    ):
+        print(
+            "Aviso · --fuzzy-threshold ya no interviene en la selección. Usa --score-threshold para fijar el mínimo de la puntuación compuesta.",
+            file=sys.stderr,
+        )
 
-    args.workers = max(1, min(args.workers, _CONFIG.MAX_WORKERS))
+    validate_options(p, args)
     raw_sources = (
         args.sources.split(",")
         if isinstance(args.sources, str)
         else [str(source) for source in args.sources]
     )
-    args.sources = [source.strip().lower() for source in raw_sources if source.strip()]
+    args.sources = list(
+        dict.fromkeys(source.strip().lower() for source in raw_sources if source.strip())
+    )
+    if not args.sources or set(args.sources) - {"youtube", "soundcloud", "bandcamp", "ytmusic_api"}:
+        p.error("--sources admite youtube, soundcloud, bandcamp y ytmusic_api")
     return args
+
+
+def validate_options(p, args):
+    for key in (
+        "workers",
+        "max_results",
+        "preview_seconds",
+        "review_clip_seconds",
+        "fingerprint_concurrency",
+        "fragment_concurrency",
+        "limit",
+    ):
+        val = getattr(args, key)
+        if val is not None and val < 1:
+            p.error(f"--{key.replace('_', '-')} debe ser un entero positivo")
+    if args.workers > _CONFIG.MAX_WORKERS:
+        p.error(f"--workers admite hasta {_CONFIG.MAX_WORKERS} trabajadores")
+    if args.stage_workers is not None:
+        if not 1 <= len(args.stage_workers) <= 4 or not all(
+            1 <= n <= _CONFIG.MAX_WORKERS for n in args.stage_workers
+        ):
+            p.error(
+                f"--stage-workers requiere de uno a cuatro enteros entre 1 y {_CONFIG.MAX_WORKERS}"
+            )
+        if args.no_pipeline or args.url or args.verify or args.review or args.dry_run:
+            p.error("--stage-workers requiere una descarga por etapas")
+    if not all(math.isfinite(n) for n in args.delay) or not 0 <= args.delay[0] <= args.delay[1]:
+        p.error("--delay requiere dos tiempos finitos y ordenados, mayores o iguales a cero")
+    if args.max_duration and args.min_duration and args.min_duration > args.max_duration:
+        p.error("--min-duration no puede superar --max-duration")
+    if not 0 <= args.fuzzy_threshold <= 100:
+        p.error("--fuzzy-threshold debe estar entre 0 y 100")
+    if (
+        not args.quality.isascii()
+        or not args.quality.isdecimal()
+        or not 1 <= int(args.quality) <= 8192
+    ):
+        p.error("--quality requiere una tasa o altura entre 1 y 8192")
+    if args.skip_fingerprint and (args.force_fingerprint or args.fingerprint_mode == "strict"):
+        p.error("--skip-fingerprint contradice la verificación forzada o estricta")
+    if (args.preview or args.video_preview) and not args.select:
+        p.error("--preview y --video-preview requieren --select")
+    if (args.interactive or args.select) and (
+        args.dry_run or args.url or args.review or args.verify
+    ):
+        p.error("--select y --interactive requieren una descarga de canciones")
+    if args.compare_finalists and not (args.kev or args.decider):
+        p.error("--compare-finalists requiere --decider o --kev")
+    if (args.limit or args.match_title or args.reject_title) and not args.url:
+        p.error("--limit, --match-title y --reject-title requieren una URL")
+    for pattern in (args.match_title, args.reject_title):
+        if pattern:
+            try:
+                re.compile(pattern)
+            except re.error as exc:
+                p.error(f"Expresión regular incorrecta · {exc}")
+    if args.url is not None and not args.url.strip():
+        p.error("--url requiere una URL")
+    if args.report and (
+        args.dry_run or args.review or args.performance or args.audit_library or args.compare_audio
+    ):
+        p.error("--report requiere una descarga, verificación o reparación")
+    if args.update_json and (
+        args.retry or args.verify or args.dry_run or args.review or args.repair
+    ):
+        p.error("--update-json requiere una descarga completa de una lista")
