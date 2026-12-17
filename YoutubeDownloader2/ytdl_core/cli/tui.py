@@ -20,7 +20,7 @@ from textual.widgets import Button, DataTable, Footer, Input, RichLog, Static
 from ..utils import normalize_title, sanitize_filename
 from .review import _play_clip, _stop_player
 from .tui_detail import details, label
-from .tui_events import Pair, TerminalEvents, plain
+from .tui_events import Pair, TerminalEvents, failure_code, plain
 from .tui_workers import FILTER_WAIT, VIEWS as WORKER_VIEWS, Workers, Throughput, clock
 from .tui_session import History, Monitor, feedback, library, run_batch
 
@@ -441,6 +441,10 @@ class Dashboard(App[None]):
                 f"{failures} {'fallo' if failures == 1 else 'fallos'}   ",
                 "bold red" if failures else "dim",
             )
+            if failures and self.size.width >= 110:
+                denied = sum(r.get("failure_code") == "http_403" for r in self.queue.values())
+                if denied:
+                    bar.append(f"{denied} HTTP 403   ", "bold yellow")
             if self.args.dry_run:
                 bar.append(
                     f"{counts['unmatched']} sin propuesta",
@@ -493,6 +497,8 @@ class Dashboard(App[None]):
                 if kind == "result":
                     self.work.finish(key, now)
                     self.speed.pop(key, None)
+                    if code := failure_code(value):
+                        value["failure_code"] = code
                     self.queue[key] = value
                     save.append((key, self.mode, value, self.choices.get(key, [])))
                     event = label(value)
@@ -504,7 +510,9 @@ class Dashboard(App[None]):
                     if not event:
                         continue
                 self.timeline[key].append((stamp, event))
-                warn = event == "Fallida" or event.startswith("Reintento")
+                warn = (kind == "result" and value.get("status") == "failed") or event.startswith(
+                    "Reintento"
+                )
                 event = f"{event}  ·  {key[0]}  /  {key[1]}"
             if self.log_file:
                 self.note(event, warn, display=False)
@@ -645,7 +653,7 @@ class Dashboard(App[None]):
                 state = f"↓ {row['percent']:.1f}% {meter}"
             if job and job.stalled(time.monotonic()):
                 state = "⚠ Sin avance"
-            if state in ("Fallida", "Rechazada"):
+            if row.get("status") == "failed" or state == "Rechazada":
                 color = "bold #fa8589" if self.current_theme.dark else "bold #9b2735"
             elif (
                 (job and job.waiting(time.monotonic()))

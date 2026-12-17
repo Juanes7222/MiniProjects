@@ -331,6 +331,10 @@ def main() -> None:
             decision_threshold=args.decision_threshold,
         )
 
+    from .startup import start_model
+
+    # A log file must not hide the wait before the dashboard starts.
+    startup_console = Console() if tui and log_fh else console
     kev_manager = None
     if args.kev:
         kev_manager = KevServerManager(
@@ -346,7 +350,7 @@ def main() -> None:
             on_step=events.on_info,
         )
         try:
-            kev_manager.start()
+            start_model(kev_manager, "Kev", events, startup_console, tui=tui, quiet=quiet)
         except KevServerError as exc:
             kev_manager.stop()
             console.print(
@@ -380,7 +384,7 @@ def main() -> None:
             on_step=events.on_info,
         )
         try:
-            decider_manager.start()
+            start_model(decider_manager, "Decider", events, startup_console, tui=tui, quiet=quiet)
         except DeciderServerError as exc:
             decider_manager.stop()
             console.print(

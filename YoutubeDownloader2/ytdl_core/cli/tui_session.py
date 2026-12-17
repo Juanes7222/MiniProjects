@@ -146,7 +146,7 @@ class History:
     """Store only display fields. Never serialize complete source responses or command arguments."""
 
     FIELDS = set(
-        """status matched_title source_title source channel final_candidate_id selection_trace
+        """status failure_code matched_title source_title source channel final_candidate_id selection_trace
         decision_provider decision_probability decision_dimensions decision_failed_gates
         decision_needs_review decision_threshold acceptance_probability fingerprint_label
         fingerprint_verified human_verified stage_ms queue_ms heuristic_score score_breakdown audio_evidence

@@ -17,6 +17,11 @@ de audio o altura de video y el número de trabajadores. Pulsa **Abrir**.
 La pantalla inicia en revisión para evitar descargas accidentales. También
 puedes saltar el formulario con los comandos que aparecen más abajo.
 
+Con Decider o Kev, antes de abrir el panel verás el nombre del motor, la
+etapa de inicio y el tiempo transcurrido. La primera carga puede tardar
+varios minutos. El indicador se mueve mientras se espera al servidor local.
+No se muestra la animación con `--quiet` ni al redirigir la salida.
+
 ![Panel de terminal con la búsqueda de De Gloria en Gloria](terminal.png)
 
 La captura muestra una simulación con once conjuntos de candidatos guardados. El
@@ -104,6 +109,29 @@ en el orden búsqueda, verificación, descarga y posproceso. La verificación de
 biblioteca utiliza un grupo propio. La simulación con `--dry-run` sigue siendo
 secuencial. La [prueba de carga sin red](../FASE11.md) reproduce las cuatro
 etapas en un directorio temporal.
+
+## Cómo interpretar los fallos
+
+En **Descargas**, pulsa **/** y escribe `403` para ver los accesos denegados.
+Desde 110 columnas el resumen también muestra cuántas canciones del lote
+tienen ese error. Abre el inspector con **Intro** para revisar el ID elegido.
+
+| Estado | Significado |
+| --- | --- |
+| HTTP 403 | El servidor denegó el acceso. Si ya hay un ID elegido, la selección terminó y falló la descarga. |
+| Sin elección | Los candidatos no superaron la verificación. Revisa los motivos en la ficha. |
+| Error de IA | La evaluación del modelo falló. |
+| DRM | La fuente indicó que el contenido está protegido. |
+
+El aviso **Búsqueda al límite** indica que los trabajadores están ocupados y
+hay canciones en espera. Por sí solo no explica un error HTTP.
+
+Si usas el entorno del proyecto en PowerShell, puedes abrirlo con
+`.\.venv\Scripts\ytdl.exe`. Así evitas usar otra instalación del sistema.
+Para probar con dos descargas simultáneas en un lote interrumpido usa
+`.\.venv\Scripts\ytdl.exe resume --decider --stage-workers 4 2 2 2`.
+Reducir la concurrencia es una prueba de diagnóstico. Un 403 puede persistir.
+`resume` continúa las pendientes y `retry` procesa todos los fallos de la cola.
 
 ## Qué revisar antes de aceptar una canción
 

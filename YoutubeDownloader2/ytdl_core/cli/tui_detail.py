@@ -7,7 +7,17 @@ from rich.text import Text
 from ..active_review import priority
 from ..adaptive import EDITIONS, reason_text
 from ..utils import format_duration
-from .tui_events import plain
+from .tui_events import failure_code, plain
+
+FAILURES = {
+    "http_403": (
+        "HTTP 403",
+        "El servidor denegó el acceso al archivo. Puedes reintentar más tarde.",
+    ),
+    "drm": ("DRM", "La grabación está protegida por DRM."),
+    "no_match": ("Sin elección", "Ningún candidato superó la verificación de la grabación."),
+    "model_error": ("Error de IA", "El modelo no pudo evaluar los candidatos."),
+}
 
 LABELS = {
     "downloaded": "Descargada",
@@ -77,6 +87,10 @@ def label(row):
     if row.get("decision_needs_review") and row.get("status") != "failed":
         return "Revisar"
     status = row.get("status", "pending")
+    if status == "failed":
+        code = row.get("failure_code") or failure_code(row)
+        if code in FAILURES:
+            return FAILURES[code][0]
     return LABELS.get(status, status)
 
 
@@ -117,7 +131,15 @@ def details(pair, row, candidates, index, timeline, accent, advanced=True, live=
     if live:
         for text in live:
             line(text)
-    if row.get("reason"):
+    code = row.get("failure_code") or failure_code(row)
+    if row.get("status") == "failed" and code in FAILURES:
+        if code == "http_403" and row.get("final_candidate_id"):
+            line("Grabación elegida · falló la descarga", "yellow")
+        line(FAILURES[code][1], "yellow")
+        if code == "no_match" and "rejected on " in str(row.get("reason")):
+            reason = row["reason"].split("rejected on ", 1)[1].split(";", 1)[0]
+            line(reason_text(reason), "yellow")
+    elif row.get("reason"):
         line(row["reason"], "yellow")
     audit = row.get("audit") or {}
     reasons = row.get("review_reasons") or priority({"entry": row, "audit": audit})[1]

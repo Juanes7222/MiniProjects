@@ -12,7 +12,8 @@ import pytest
 from ytdl_core.cli.arg_parser import parse_args
 from ytdl_core.cli.review import _duration_of
 from ytdl_core.cli.tui import Dashboard
-from ytdl_core.cli.tui_events import TerminalEvents
+from ytdl_core.cli.tui_detail import label
+from ytdl_core.cli.tui_events import TerminalEvents, plain
 from ytdl_core.cli.tui_session import History, feedback, library, run_batch
 from ytdl_core.config import Config
 from ytdl_core.core import MusicDownloader
@@ -86,6 +87,51 @@ def test_progress_is_coalesced_and_history_is_local(tmp_path):
     assert data["decision_probability"] == 0.75
     assert "secret" not in str(data) and "url" not in data
     db.close()
+
+
+@pytest.mark.parametrize(
+    "reason, expected",
+    [
+        (
+            "Decider: rejected on conflicting_releases; no valid heuristic candidate; review required",
+            "Sin elección",
+        ),
+        ("Kev evaluation failed: HTTP Error 403", "Error de IA"),
+        ("This video is DRM protected", "DRM"),
+        ("disk full", "Fallida"),
+    ],
+)
+def test_failure_labels(reason, expected):
+    assert label({"status": "failed", "reason": reason}) == expected
+    assert label({"status": "downloaded", "reason": reason}) == "Descargada"
+
+
+def test_denied_after_selection_is_visible_and_searchable(tmp_path):
+    sink = TerminalEvents()
+    reason = "DownloadError: \x1b[0;31mERROR: \x1b[0m unable to download video data: HTTP Error 403: Forbidden"
+    assert plain(reason).startswith("DownloadError: ERROR: unable")
+
+    def producer(*args, **kw):
+        result = DownloadResult(*PAIR, reason=reason, final_candidate_id="E_ryat31qT8")
+        sink.on_result(result)
+        return [result]
+
+    async def scenario():
+        app = Dashboard(make_args(tmp_path), Config(), SONGS, sink, Mock(download_batch=producer))
+        async with app.run_test(size=(132, 38)) as pilot:
+            await finish(app, pilot)
+            assert app.queue[PAIR]["status"] == "failed"
+            assert app.cell(PAIR, "state").plain == "HTTP 403"
+            assert "1 HTTP 403" in app.home.query_one("#summary").content.plain
+            assert "falló la descarga" in app.content.content.plain
+            assert "31m" not in app.content.content.plain
+            app.search_text = "403"
+            app.filter_index = 3
+            assert app.visible(PAIR)
+            saved = app.history.detail(app.history.recent()[0][0])
+            assert "reason" not in saved and label(saved) == "HTTP 403"
+
+    asyncio.run(scenario())
 
 
 def test_simulation_navigation_and_history(monkeypatch, tmp_path):

@@ -15,10 +15,30 @@ from ..matching import media_id
 from ..result import DownloadResult
 
 Pair = tuple[str, str]
+_ANSI = re.compile(r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]")
+_HTTP_STATUS = re.compile(r"\b(?:HTTP(?: Error)?[ :]+|status[ =:]+)([45]\d{2})\b", re.I)
 
 
 def plain(value: Any) -> str:
-    return " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", str(value)).split())
+    text = _ANSI.sub("", str(value))
+    return " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", text).split())
+
+
+def failure_code(row):
+    """Keep only a safe category in history. Exceptions can contain signed URLs."""
+    if row.get("status") != "failed":
+        return None
+    reason = plain(row.get("reason") or "").lower()
+    if "evaluation failed:" in reason:
+        return "model_error"
+    if "no valid heuristic candidate" in reason or "no compatible recording" in reason:
+        return "no_match"
+    if "drm protected" in reason:
+        return "drm"
+    code = _HTTP_STATUS.search(reason)
+    if code and code[1] == "403":
+        return "http_403"
+    return None
 
 
 def snapshot(ranked):
@@ -154,7 +174,7 @@ class TerminalEvents(DownloaderEvents):
 
     def on_download_retry(self, artist, song, attempt, max_attempts, error, wait_seconds):
         # Keep raw exceptions (which can contain signed URLs) out of the UI.
-        code = re.search(r"(?i)\b(?:HTTP(?: Error)?[ :]+|status[ =:]+)([45]\d{2})\b", str(error))
+        code = _HTTP_STATUS.search(plain(error))
         reason = code[1] if code else ""
         cause = (
             "HTTP " + reason
