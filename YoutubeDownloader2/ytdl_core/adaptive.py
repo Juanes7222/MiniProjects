@@ -57,6 +57,13 @@ REASONS = {
     "audio_unresolved": "La comparación acústica no confirma la misma interpretación",
     "fingerprint_match": "Coincidencia acústica de los dos finalistas",
     "same_listing": "Misma edición según el catálogo, sin confirmación acústica",
+    "catalogue_duration": "Mismo álbum, créditos y duración similar en el catálogo",
+    "standard_release": "Se priorizó la edición sin marcas de versión alternativa",
+    "credited_track": "Pista de álbum con intérprete acreditado frente a una republicación",
+    "album_before_collection": "Álbum del artista antes que recopilatorio",
+    "earlier_release": "Edición anterior con créditos y duración coincidentes",
+    "requested_album": "Coincide con el álbum de referencia",
+    "corroborated_release": "ID y álbum coinciden con el catálogo de la auditoría local",
     "finalists_neither": "El modelo descartó ambas opciones",
 }
 
@@ -191,7 +198,9 @@ def trace_selection(ranked, winner, threshold):
     trace["editions"] = winner.get("_edition_tags", [])
     if winner.get("_confirmed"):
         trace["basis"] = "selección humana"
-    elif (winner.get("_decision_comparison") or {}).get("result") in {
+    elif (winner.get("_decision_comparison") or {}).get("abstention") or (
+        winner.get("_decision_comparison") or {}
+    ).get("result") in {
         "fingerprint_match",
         "same_listing",
     }:

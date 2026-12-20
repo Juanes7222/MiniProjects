@@ -313,6 +313,21 @@ def build_parser() -> argparse.ArgumentParser:
         dest="artist_index",
         help="Ignore the local album index",
     )
+    references = search.add_mutually_exclusive_group()
+    audit = Path("auditoria_song/auditoria.csv")
+    references.add_argument(
+        "--catalogue-references",
+        type=Path,
+        default=audit if audit.is_file() else None,
+        help="Use corroborated catalogue entries from an audit CSV to break ties",
+    )
+    references.add_argument(
+        "--no-catalogue-references",
+        dest="catalogue_references",
+        action="store_const",
+        const=None,
+        help="Ignore earlier catalogue audits",
+    )
     search.add_argument(
         "--deep-search",
         action="store_true",

@@ -1919,11 +1919,16 @@ class MusicDownloader:
                     found = None
                     result.candidates_ranked = len(ranked)
                     result.decision_needs_review = decision_error is None
-                    result.reason = (
-                        f"{self.decision_provider.capitalize()} evaluation failed: {decision_error}"
-                        if decision_error is not None
-                        else f"{self.decision_provider.capitalize()}: {self._decision_rejection_reason(ranked[0][0])}; no valid heuristic candidate; review required"
-                    )
+                    evaluated = sum(bool(r.get("_decision_evaluated")) for r, _, _ in ranked)
+                    if all(r.get("_decision_evaluated") is not None for r, _, _ in ranked):
+                        result.selection_trace["evaluated"] = evaluated
+                    provider = self.decision_provider.capitalize()
+                    if decision_error is not None:
+                        result.reason = f"{provider} evaluation failed: {decision_error}"
+                    else:
+                        stage = "Search" if result.selection_trace.get("evaluated") == 0 else provider
+                        rejection = self._decision_rejection_reason(ranked[0][0])
+                        result.reason = f"{stage}: {rejection}; no valid heuristic candidate; review required"
                     self.events.on_warn(result.reason)
                 elif decision_best is None:
                     # Legacy classifiers can return unscored rows. Never override a v4 abstention.

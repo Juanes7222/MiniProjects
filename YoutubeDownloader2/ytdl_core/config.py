@@ -228,6 +228,7 @@ class Config:
     DEEP_SEARCH: bool = False
     ARTIST_REPERTOIRE: dict[str, list[str]] = field(default_factory=dict)
     ARTIST_INDEX: dict[str, dict] = field(default_factory=dict)
+    CATALOGUE_REFERENCES: dict[str, tuple[str, str]] = field(default_factory=dict)
     FP_RISK_MARGIN: int = 8
     SEARCH_VARIANT_FANOUT: int = 3
     SEARCH_CACHE_TTL: float = 7 * 24 * 3600.0

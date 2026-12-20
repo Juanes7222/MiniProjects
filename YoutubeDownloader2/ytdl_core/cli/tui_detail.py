@@ -164,6 +164,12 @@ def details(pair, row, candidates, index, timeline, accent, advanced=True, live=
         if trace.get("proposed"):
             line("Primera opción pendiente de verificación", "yellow")
         field("Candidatos", trace.get("considered"))
+        if trace.get("evaluated") == 0:
+            line("Ningún candidato pasó los filtros previos al modelo.", "yellow")
+        elif trace.get("evaluated"):
+            field("Evaluados por el modelo", trace["evaluated"])
+        if trace.get("catalogue_lookup"):
+            field("ID recuperado de la auditoría", trace["catalogue_lookup"])
         field("Criterio", trace.get("basis"))
         for check in trace.get("audio_checks", []):
             verdict = {

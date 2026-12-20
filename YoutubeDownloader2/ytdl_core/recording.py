@@ -5,6 +5,7 @@ from __future__ import annotations
 from statistics import mean
 
 from . import decision_questions as dq
+from .catalogue_choice import resolve_catalogue
 from .matching import guest, norm, VERSION_WORDS
 from .question_evidence import inspect_metadata
 
@@ -486,6 +487,12 @@ def select_recording(client, artist, song, candidates, reference, runs):
     )
     _resolve_release_pair(audio, judged, client.threshold)
     if (
+        not audio
+        and not judged[0]["_decision_approved"]
+        and not any(row.get("_review_reason") == "question_budget" for row in skipped)
+    ):
+        resolve_catalogue(judged, metadata, song, client.threshold, "conflicting_releases")
+    if (
         len(judged) > 1
         and judged[1]["_decision_approved"]
         and prefer_original(judged[1], judged[0])
@@ -512,6 +519,8 @@ def select_recording(client, artist, song, candidates, reference, runs):
         reason = _compare_finalists(
             client, state, judged, client.max_questions - len(questions), model, runs, audio
         )
+        if reason and resolve_catalogue(judged, metadata, song, client.threshold, reason):
+            reason = None
     if reason:
         for row in judged:
             if row["_decision_approved"]:

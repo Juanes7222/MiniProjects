@@ -102,6 +102,124 @@ def test_match_resolves_mutual_release_conflict_only():
     audio.assert_not_called()
 
 
+def test_duration_rounding_can_break_a_catalogue_tie_without_claiming_audio_match():
+    for rows in (pair(duration=242), list(reversed(pair(duration=242)))):
+        best, ranked = select(rows, votes=("unknown", "equivalent"))
+        assert best["id"] == "aaaaaaaaaaa"
+        assert best["_decision_comparison"] == {
+            "result": "catalogue_duration",
+            "abstention": "finalists_inconsistent",
+            "votes": ["unknown", "equivalent"],
+        }
+        assert best["_fp_risk"] and not best.get("_confirmed")
+        assert "catálogo" in trace_selection(ranked, best, 25)["basis"]
+
+
+def test_catalogue_prefers_album_before_collection_and_preserves_other_gates():
+    best, ranked = select(pair(album="Grandes éxitos"))
+    assert best["id"] == "aaaaaaaaaaa"
+    assert best["_decision_comparison"]["result"] == "album_before_collection"
+    assert ranked[1][0]["_decision_failed_gates"] == ["conflicting_releases"]
+    assert select(pair(album="Grandes éxitos"), performer="other")[0] is None
+    assert select(pair(album="Grandes éxitos"), audio=lambda *_: "different")[0] is None
+
+
+def test_credit_distribution_requires_more_support_than_all_contrary_roles():
+    from ytdl_core.catalogue_choice import _safe
+
+    best, _ = select(pair(duration=242))
+    dims = {
+        "song": 0.93,
+        "artist.requested": 0.41,
+        "artist.shared": 0.02,
+        "artist.unknown": 0.25,
+        "artist.other": 0.15,
+        "artist.author": 0.17,
+    }
+    best["_decision_dimensions"] = dims
+    assert _safe(best, 0.6)
+    assert not _safe(dict(best, artist_ids=[]), 0.6)
+    assert not _safe(dict(best, album="Venceu (Ao Vivo)"), 0.6)
+    dims.update({"artist.other": 0.29, "artist.unknown": 0.11})
+    assert not _safe(best, 0.6)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"duration": 250},
+        {"artist_ids": ["unrelated"]},
+        {"language": "pt"},
+        {"album_id": "second"},
+        {"recording_id": "second"},
+    ],
+)
+def test_catalogue_tie_keeps_incompatible_identifiers_and_duration_blocked(changes):
+    rows = pair(**changes)
+    for row in rows:
+        if row["id"] == "aaaaaaaaaaa":
+            row.update(language="es", album_id="first", recording_id="first")
+    assert select(rows)[0] is None
+
+
+def test_local_audit_requires_independent_confirmation_and_exact_release(tmp_path):
+    from ytdl_core.catalogue_choice import load_references
+
+    path = tmp_path / "catalogue.csv"
+    header = "Resultado;Acción;Enlace;Otro enlace;Artista solicitado;Canción solicitada;Crédito encontrado;Título encontrado;Álbum\n"
+    row = "Confirmada;Conservar;https://www.youtube.com/watch?v=aaaaaaaaaaa;https://music.apple.com/us/album/example;Grupo Horizonte;Caminos de Luz;Grupo Horizonte;Caminos de Luz;El Viaje\n"
+    path.write_text(header + row, encoding="utf8")
+    config = Config(CATALOGUE_REFERENCES=load_references(path))
+    case = question_controls()[0]
+    original = dict(case["pool"][0], id="aaaaaaaaaaa")
+    rival = dict(original, id="bbbbbbbbbbb", album="Otro álbum")
+
+    def choose(first):
+        rows = rank_results([first, rival], case["artist"], case["song"], None, config)
+        return select([r for r, _, _ in rows])[0]
+
+    assert choose(original)["_decision_comparison"]["result"] == "corroborated_release"
+    assert choose(dict(original, album="Otro disco")) is None
+    assert choose(dict(original, id="ccccccccccc")) is None
+    for change in (
+        row.replace("music.apple.com", "other.example"),
+        row.replace("Confirmada", "Indicio"),
+        row.replace("Grupo Horizonte", "Otro", 1),
+        row + row.replace("aaaaaaaaaaa", "bbbbbbbbbbb"),
+    ):
+        path.write_text(header + change, encoding="utf8")
+        assert not load_references(path)
+
+
+def test_missing_track_from_audit_still_passes_through_all_filters(monkeypatch):
+    from ytdl_core.matching import rule_key
+    from ytdl_core.search import _recover_audited_track
+
+    case = question_controls()[0]
+    artist, song = case["artist"], case["song"]
+    config = Config(CATALOGUE_REFERENCES={rule_key(artist, song): ("aaaaaaaaaaa", "el viaje")})
+    other = dict(case["pool"][0], id="aaaaaaaaaaa", artists=["Otra Voz"])
+    lookup = Mock(return_value=other)
+    monkeypatch.setattr("ytdl_core.search._lookup_video", lookup)
+    trace = {}
+
+    def recover(rows, **rule):
+        return _recover_audited_track(
+            rows, artist, song, config, {"search_trace": trace}, rule, 25, False
+        )
+
+    assert recover([], reject=["youtube:aaaaaaaaaaa"]) == []
+    assert recover([], youtube_id="bbbbbbbbbbb") == []
+    assert recover([], album="Otro disco") == []
+    assert recover([case["pool"][0]]) == [case["pool"][0]]
+    lookup.assert_not_called()
+    results = recover([])
+    assert trace["catalogue_lookup"] == "aaaaaaaaaaa"
+    assert rank_results(results, artist, song, None, config)[0][1] < 0
+    lookup.side_effect = OSError("Unavailable")
+    assert recover([]) == []
+
+
 @pytest.mark.parametrize("verdict", ["different", "uncertain", "insufficient", "cancelled"])
 def test_nonmatching_clips_do_not_auto_select(verdict):
     best, ranked = select(pair(), Mock(return_value=verdict))

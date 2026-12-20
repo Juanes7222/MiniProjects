@@ -22,6 +22,10 @@ def build_config(args) -> Config:
 
             config.SELECTION_RANKER = load_ranker(args.selection_ranker)
         config.COMPARE_FINALISTS = getattr(args, "compare_finalists", False)
+        if getattr(args, "catalogue_references", None):
+            from ..catalogue_choice import load_references
+
+            config.CATALOGUE_REFERENCES = load_references(args.catalogue_references)
         if getattr(args, "artist_index", None):
             from ..discography import load_index
 

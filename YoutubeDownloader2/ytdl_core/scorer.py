@@ -346,9 +346,15 @@ def rank_results(
     titles = config.ARTIST_INDEX.get(key, {}).get("titles") or config.ARTIST_REPERTOIRE.get(key)
     weights = title_weights(valid, artist, titles)
     rule = config.SELECTION_RULES.get(rule_key(artist, song), {})
+    audited = config.CATALOGUE_REFERENCES.get(rule_key(artist, song))
     remaster_requested = "remaster" in edition_tags(song, rule.get("album"))
     for raw in valid:
         entry = dict(raw)
+        entry["_catalogue_reference"] = bool(
+            audited
+            and platform(entry) == "youtube"
+            and audited == (media_id(entry), normalize_title(entry.get("album") or ""))
+        )
         entry["_reference_duration"] = mb_duration_seconds
         for key in (
             "_role_risk",

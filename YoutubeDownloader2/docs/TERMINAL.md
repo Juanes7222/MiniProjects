@@ -110,6 +110,25 @@ biblioteca utiliza un grupo propio. La simulación con `--dry-run` sigue siendo
 secuencial. La [prueba de carga sin red](../FASE11.md) reproduce las cuatro
 etapas en un directorio temporal.
 
+## Qué ocurre cuando el modelo duda
+
+Si dos finalistas superan las verificaciones individuales y el modelo se
+abstiene de elegir, el descargador contrasta los créditos, el álbum, la
+edición y la duración. También puede resolver un conflicto entre ediciones
+cuando ese es el único impedimento. El inspector muestra el motivo del
+desempate y avisa si la búsqueda se quedó sin candidatos antes de consultar
+al modelo.
+
+Si existe `auditoria_song/auditoria.csv`, el programa consulta las entradas
+confirmadas con el mismo artista y título, un ID de YouTube y otra fuente
+de catálogo. Si la búsqueda queda sin candidatos aptos puede consultar los
+metadatos de ese ID y volver a aplicar los filtros. Para elegir otro informe
+usa `--catalogue-references archivo.csv`. Para ignorarlo usa
+`--no-catalogue-references`. Las elecciones manuales siguen teniendo prioridad.
+
+Para aplicar la nueva selección a los fallos ya guardados sin repetir la
+lista completa, ejecuta `ytdl retry --decider --skip-existing`.
+
 ## Cómo elegir una grabación sin parar el lote
 
 Desde **Descargas**, puedes corregir una búsqueda o selección fallida

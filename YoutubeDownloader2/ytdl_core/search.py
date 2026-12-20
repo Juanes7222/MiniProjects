@@ -713,6 +713,57 @@ def supplement_catalog(rows, artist, song, cfg, opts, cache=True, channel_trust=
     return rows
 
 
+def _lookup_video(video_id, cfg):
+    """Read public metadata only. The caller still has to score the actual recording."""
+    _pace_source("youtube", cfg)
+    scan = {"quiet": True, "skip_download": True, "noplaylist": True, "no_warnings": True}
+    apply_request_shaping(scan, cfg, for_scan=True)
+    with yt_dlp.YoutubeDL(scan) as ydl:
+        video = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+    if not video or video.get("id") != video_id:
+        return None
+    return dict(
+        {k: video.get(k) for k in (
+            "id", "title", "duration", "webpage_url", "channel", "channel_id", "channel_url",
+            "album",
+        )},
+        _source="youtube",
+    )
+
+
+def _recover_audited_track(rows, artist, song, cfg, opts, rule, threshold, cache):
+    reference = cfg.CATALOGUE_REFERENCES.get(rule_key(artist, song))
+    if not reference or rule.get("youtube_id") or rule.get("accept"):
+        return rows
+    video_id, album = reference
+    if (
+        "youtube:" + video_id in rule.get("reject", [])
+        or (rule.get("album") and normalize_title(rule["album"]) != album)
+        or any(platform(r) == "youtube" and media_id(r) == video_id for r in rows)
+    ):
+        return rows
+    ranked = rank_results(rows, artist, song, None, cfg, opts.get("min_duration"), opts.get("max_duration"))
+    if ranked and ranked[0][1] >= threshold:
+        return rows
+    store = caches.get("search")
+    key = store.make_key("audited-track-v1", video_id)
+    entry = store.get_json(key) if cache else None
+    if entry is None:
+        try:
+            entry = _lookup_video(video_id, cfg)
+        except Exception:
+            return rows
+        if cache and entry:
+            store.put_json(key, entry, cfg.SEARCH_CACHE_TTL)
+    if not entry or entry.get("id") != video_id:
+        return rows
+    if "capture_catalog" in opts:
+        opts["capture_catalog"].append(dict(entry))
+    if opts.get("search_trace") is not None:
+        opts["search_trace"]["catalogue_lookup"] = video_id
+    return [*rows, dict(entry)]
+
+
 def search_all_sources(
     artist: str,
     song: str,
@@ -781,7 +832,8 @@ def search_all_sources(
     def supplement(rows):
         if "youtube" not in active_sources:
             return rows
-        return supplement_catalog(rows, artist, song, cfg, opts, cache, channel_trust)
+        rows = supplement_catalog(rows, artist, song, cfg, opts, cache, channel_trust)
+        return _recover_audited_track(rows, artist, song, cfg, opts, rule, threshold, cache)
 
     known_channels: list[dict] = []
     if channel_trust is not None and "youtube" in active_sources:
@@ -917,32 +969,8 @@ def search_all_sources(
         if pinned and not any(media_id(r) == pinned and platform(r) == "youtube" for r in deduped):
             # Resolve the preferred upload even when keyword search omitted it.
             try:
-                _pace_source("youtube", cfg)
-                scan = {
-                    "quiet": True,
-                    "skip_download": True,
-                    "noplaylist": True,
-                    "no_warnings": True,
-                }
-                apply_request_shaping(scan, cfg, for_scan=True)
-                with yt_dlp.YoutubeDL(scan) as ydl:
-                    video = ydl.extract_info(
-                        f"https://www.youtube.com/watch?v={pinned}", download=False
-                    )
-                if video and video.get("id") == pinned:
-                    entry = {
-                        k: video.get(k)
-                        for k in (
-                            "id",
-                            "title",
-                            "duration",
-                            "webpage_url",
-                            "channel",
-                            "channel_id",
-                            "channel_url",
-                        )
-                    }
-                    entry["_source"] = "youtube"
+                entry = _lookup_video(pinned, cfg)
+                if entry:
                     deduped.insert(0, entry)
                     if "capture_catalog" in opts:
                         opts["capture_catalog"].append(entry)
