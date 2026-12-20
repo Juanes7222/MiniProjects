@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from rich.text import Text
 
 from .tui_events import Pair
+from ..transfer import CAUSES
 
 NAMES = {
     "search": "Búsqueda",
@@ -70,6 +71,10 @@ class Job:
             lines.append(f"Sin cambios en {clock(now - self.changed)}")
         if self.wait == "retry":
             lines.append(f"{self.retry} · reintento en {clock(self.until - now)}")
+        elif self.wait == "deferred":
+            lines.append(f"{self.retry} · se reintentará al final del lote")
+        elif self.wait == "net_wait":
+            lines.append("Esperando capacidad de red · " + self.retry)
         elif self.wait == "released":
             lines.append("Guardando resultado")
         elif self.wait:
@@ -136,6 +141,60 @@ class Workers:
         self.seconds: Counter[str] = Counter()
         self.wait_seconds: Counter[str] = Counter()
         self.saturated: dict[str, float] = {}
+        self.network: dict[str, dict] = {}
+
+    def network_update(self, data):
+        source = data["source"]
+        self.network[source] = data
+        verb = {
+            "reduce": "Reduce el límite",
+            "increase": "Sube el límite",
+            "pause": "Fuente en pausa",
+            "probe": "Probando la conexión",
+            "reopen": "Conexión restablecida",
+        }.get(data["action"])
+        if verb:
+            cause = CAUSES.get(data.get("cause"), "")
+            return f"{source} · {verb} · {data['limit']}/{data['maximum']}" + (
+                f" · {cause}" if cause else ""
+            )
+        return None
+
+    def network_line(self, now, width, accent, warning):
+        line = Text("Red  ", "bold " + accent, no_wrap=True, overflow="ellipsis")
+        sources = sorted(
+            self.network.values(), key=lambda x: (bool(x["until"]), x["active"]), reverse=True
+        )
+        for data in sources:
+            name = data["source"]
+            counts = data["counts"]
+            total = sum(counts.values())
+            errors = sum(counts.get(k, 0) for k in CAUSES)
+            line.append(name + "  ")
+            if data["until"]:
+                left = data["until"] - now
+                line.append(
+                    "Pausa " + clock(left) if left > 0 else "Probando conexión", "bold " + warning
+                )
+            else:
+                line.append(f"{data['active']} en curso")
+            line.append(f" · límite {data['limit']}/{data['maximum']}  ")
+            if total:
+                line.append(f"{counts.get('ok', 0)}/{total} intentos OK", "dim")
+            if errors:
+                line.append(f" · {errors} de red", warning)
+                for key, title in (
+                    ("connection_reset", "cortes"),
+                    ("timeout", "timeout"),
+                    ("http_403", "403"),
+                    ("http_429", "429"),
+                    ("server_error", "5xx"),
+                ):
+                    if counts.get(key):
+                        line.append(f"   {title} {counts[key]}", warning)
+            line.append("    ")
+        line.truncate(width, overflow="ellipsis")
+        return line
 
     def pools(self, caps, total, admission):
         self.caps, self.backlog, self.admission = caps, total, admission
@@ -152,8 +211,21 @@ class Workers:
         job = self.jobs.get(key)
         if job is None:
             job = self.jobs[key] = Job(now, now)
-            self.backlog = max(0, self.backlog - 1)
+            if row.get("status") != "En cola manual":
+                self.backlog = max(0, self.backlog - 1)
         old = row.get("status")
+        if kind == "resumed":
+            return f"Reanudada desde {data / 2**20:.2f} MiB"
+        if kind in ("net_wait", "deferred"):
+            self.leave(job, now)
+            job.speed = 0
+            row.pop("percent", None)
+            job.wait, job.changed, job.retry = kind, now, data
+            job.target = "download" if kind == "net_wait" else ""
+            row["status"] = "Espera de red" if kind == "net_wait" else "Para el final"
+            return row["status"] + " · " + data
+        if job.wait == "net_wait" and kind == "stage" and data == "Descargando":
+            job.stage, job.entered, job.target = "download", now, ""
         if kind == "sources":
             job.sources = data
             return None
@@ -216,7 +288,7 @@ class Workers:
         waiting: Counter[str] = Counter()
         if self.caps:
             waiting[next(iter(self.caps))] = self.backlog
-        slow = retries = inference = limited = 0
+        slow = retries = inference = limited = deferred = 0
         for key, job in self.jobs.items():
             status = rows[key].get("status", "")
             if job.stage:
@@ -225,6 +297,7 @@ class Workers:
                 waiting[job.target] += 1
             slow += job.stalled(now)
             retries += job.wait == "retry"
+            deferred += job.wait == "deferred"
             limited += job.retry == "HTTP 429" and job.wait == "retry"
             inference += status.startswith("IA · ")
         caps = self.caps
@@ -266,8 +339,15 @@ class Workers:
         summary = Text("Actividad  " if width >= 94 else "", style="bold " + accent)
         active = sum(not j.wait for j in self.jobs.values())
         summary.append(f"{active} en curso", "bold")
+        if height == 2 and self.network:
+            data = max(self.network.values(), key=lambda x: (bool(x["until"]), x["active"]))
+            if data["until"]:
+                summary.append("   Red en pausa " + clock(data["until"] - now), warning)
+            else:
+                summary.append(f"   Red {data['limit']}/{data['maximum']}", accent)
         for count, name in (
             (inference, "IA"),
+            (deferred, "para el final"),
             (retries, "reintento" if retries == 1 else "reintentos"),
             (sum(waiting.values()), "en cola"),
         ):

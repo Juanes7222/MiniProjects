@@ -133,6 +133,7 @@ class Config:
     MUSICBRAINZ_APP: str = "YTMusicDownloader/2.0"
     STATE_FILE: str = ".download_state.json"
     RETRY_ATTEMPTS: int = 3
+    RESUME_DOWNLOADS: bool = False  # Isolated transfer attempts, enabled by TransferControl.
     RETRY_BACKOFF_BASE: float = 2.0
     RETRY_BACKOFF_CAP: float = 30.0
 

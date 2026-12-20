@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -30,6 +31,21 @@ def youtube_url(row):
     if platform(row) != "youtube" or not re.fullmatch(r"[a-zA-Z0-9_-]{11}", str(code or "")):
         raise ValueError("Elige un candidato de YouTube con un ID válido.")
     return f"https://www.youtube.com/watch?v={code}"
+
+
+def candidate_url(row):
+    source = platform(row)
+    if source == "youtube":
+        return youtube_url(row)
+    if source == "soundcloud" and re.fullmatch(r"[0-9]+", str(row.get("id") or "")):
+        return f"https://api.soundcloud.com/tracks/{row['id']}"
+    slugs = row.get("public_track") or ""
+    if source == "soundcloud" and re.fullmatch(r"[\w-]+/[\w-]+", slugs, re.ASCII):
+        return "https://soundcloud.com/" + slugs
+    if source == "bandcamp" and re.fullmatch(r"[a-zA-Z0-9-]+/[\w-]+", slugs, re.ASCII):
+        artist, track = slugs.split("/")
+        return f"https://{artist}.bandcamp.com/track/{track}"
+    raise ValueError("Falta un identificador público válido. Pulsa S para buscar otra versión.")
 
 
 def local_choice(row):
@@ -88,7 +104,7 @@ def compare_clips(rows, path, args, config):
     from ..downloader import download_partial
     from ..events import DownloaderEvents
 
-    sources = [None if row.get("local") else youtube_url(row) for row in rows]
+    sources = [None if row.get("local") else candidate_url(row) for row in rows]
     with tempfile.TemporaryDirectory(prefix="ytdl-ab-") as temp:
         files = []
         for url in sources:
@@ -115,7 +131,7 @@ def stream_clip(row, args, cancel):
     """Resolve a fresh audio stream. Never use a stored URL as an executable argument."""
     import yt_dlp
 
-    url = youtube_url(row)
+    url = candidate_url(row)
     if not shutil.which("ffplay"):
         raise ValueError("Falta ffplay en el PATH.")
     opts = {
@@ -170,9 +186,10 @@ def file_version(path):
     return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
 
 
-def fetch_selected(args, config, pair, row, folder, fmt):
+def fetch_selected(args, config, pair, row, folder, fmt, transfers=None):
     dl = MusicDownloader(
         config=config,
+        events=transfers.events if transfers else None,
         acoustid_key=args.acoustid_key,
         require_fingerprint=args.fingerprint_mode == "strict",
         force_fingerprint=args.force_fingerprint
@@ -185,7 +202,7 @@ def fetch_selected(args, config, pair, row, folder, fmt):
     )
     entry = dict(
         id=row["id"],
-        webpage_url=youtube_url(row),
+        webpage_url=candidate_url(row),
         title=row.get("title") or pair[1],
         channel=row.get("channel"),
         channel_id=row.get("channel_id"),
@@ -193,7 +210,9 @@ def fetch_selected(args, config, pair, row, folder, fmt):
         _source=row.get("source") or "youtube",
         _composite_score=row.get("score") or 0,
         _score_breakdown=row.get("breakdown") or {},
-        _edition_risk=row.get("edition_risk"),
+        # The user just chose the edition. Explicit recording requirements,
+        # contradictory fingerprints and strict mode are still enforced.
+        _edition_risk=False,
         _required_recording=row.get("required_recording"),
         _language_required=row.get("language_required"),
         _decision_provider=row.get("provider") or "manual",
@@ -203,14 +222,58 @@ def fetch_selected(args, config, pair, row, folder, fmt):
         _acceptance_probability=row.get("acceptance"),
         _fp_risk=True,
     )
-    return dl.download_selected(*pair, entry, folder, fmt, args.quality)
+    return dl.download_selected(*pair, entry, folder, fmt, args.quality, transfers=transfers)
+
+
+@contextmanager
+def stage_choice(args, config, pair, row, target, transfers=None):
+    """Only yield a complete, verified recording from a private staging folder."""
+    if args.dry_run or args.verify:
+        raise ValueError("Este modo no permite descargas.")
+    root = args.output.resolve()
+    key = "::".join(pair)
+    fmt = target.suffix.lower().lstrip(".")
+    if fmt not in config.SUPPORTED_FORMATS:
+        raise ValueError("Formato no compatible.")
+    with tempfile.TemporaryDirectory(dir=root, prefix=".ytdl-stage-") as tmp:
+        folder = Path(tmp)
+        result = fetch_selected(args, config, pair, row, folder, fmt, transfers)
+        path = result.file_path
+        entry = load_state(folder, config.STATE_FILE)["downloads"].get(key, {})
+        if (
+            not result.ok
+            or not result.duration_verified
+            or result.final_candidate_id != row["id"]
+            or media_id(entry) != row["id"]
+            or not path
+            or path.is_symlink()
+            or not path.resolve().is_relative_to(folder)
+            or not path.is_file()
+            or not result.md5
+            or not file_matches_hash(path, result.md5)
+        ):
+            raise ValueError(
+                result.reason or "La descarga no superó la verificación del ID o archivo."
+            )
+        entry.update(
+            file_path=str(target),
+            selection_snapshot=row.get("training"),
+            status="verified",
+            human_verified=True,
+            decision_needs_review=False,
+            reviewed_media=platform(row) + ":" + row["id"],
+            album=row.get("album"),
+            year=row.get("year"),
+            channel_id=row.get("channel_id"),
+        )
+        yield result, path, entry
 
 
 def install_choice(args, config, pair, row, old, version):
     """Stage first, preserve the original, then publish the file, state and human choice."""
     if args.dry_run or args.verify:
-        raise ValueError("Abre el modo de revisión para guardar una selección.")
-    youtube_url(row)
+        raise ValueError("La simulación y la verificación no descargan audio.")
+    candidate_url(row)
     root = args.output.resolve()
     key = "::".join(pair)
     state_path = root / config.STATE_FILE
@@ -244,37 +307,7 @@ def install_choice(args, config, pair, row, old, version):
     checked_state()
     if version and old.get("md5") and not file_matches_hash(target, old["md5"]):
         raise ValueError("El archivo cambió desde la última verificación.")
-    with tempfile.TemporaryDirectory(dir=root, prefix=".ytdl-stage-") as tmp:
-        folder = Path(tmp)
-        result = fetch_selected(args, config, pair, row, folder, fmt)
-        path = result.file_path
-        entry = load_state(folder, config.STATE_FILE)["downloads"].get(key, {})
-        if (
-            not result.ok
-            or not result.duration_verified
-            or result.final_candidate_id != row["id"]
-            or media_id(entry) != row["id"]
-            or not path
-            or path.is_symlink()
-            or not path.resolve().is_relative_to(folder)
-            or not path.is_file()
-            or not result.md5
-            or not file_matches_hash(path, result.md5)
-        ):
-            raise ValueError(
-                result.reason or "La descarga no superó la verificación del ID o archivo."
-            )
-        entry.update(
-            file_path=str(target),
-            selection_snapshot=row.get("training"),
-            status="verified",
-            human_verified=True,
-            decision_needs_review=False,
-            reviewed_media="youtube:" + row["id"],
-            album=row.get("album"),
-            year=row.get("year"),
-            channel_id=row.get("channel_id"),
-        )
+    with stage_choice(args, config, pair, row, target) as (result, path, entry):
         state = checked_state()
         backup = None
         if version:
@@ -299,7 +332,13 @@ def install_choice(args, config, pair, row, old, version):
             save_state(state, root, config.STATE_FILE)
             save_feedback(
                 config,
-                dict(artist=pair[0], song=pair[1], entry=entry, key=key, pin_youtube=True),
+                dict(
+                    artist=pair[0],
+                    song=pair[1],
+                    entry=entry,
+                    key=key,
+                    pin_youtube=platform(row) == "youtube",
+                ),
                 True,
             )
         except Exception:

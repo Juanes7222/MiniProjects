@@ -1,0 +1,153 @@
+{
+  "2": [
+    {
+      "action": "reduce",
+      "after": 5,
+      "limit": 1
+    },
+    {
+      "action": "increase",
+      "after": 12,
+      "limit": 2
+    },
+    {
+      "action": "reduce",
+      "after": 35,
+      "limit": 1
+    },
+    {
+      "action": "increase",
+      "after": 45,
+      "limit": 2
+    }
+  ],
+  "4": [
+    {
+      "action": "reduce",
+      "after": 13,
+      "limit": 2
+    },
+    {
+      "action": "pause",
+      "after": 14,
+      "limit": 1
+    },
+    {
+      "action": "probe",
+      "after": 14,
+      "limit": 1
+    },
+    {
+      "action": "reopen",
+      "after": 15,
+      "limit": 1
+    },
+    {
+      "action": "increase",
+      "after": 18,
+      "limit": 2
+    },
+    {
+      "action": "reduce",
+      "after": 22,
+      "limit": 1
+    },
+    {
+      "action": "pause",
+      "after": 23,
+      "limit": 1
+    },
+    {
+      "action": "probe",
+      "after": 23,
+      "limit": 1
+    },
+    {
+      "action": "reopen",
+      "after": 24,
+      "limit": 1
+    },
+    {
+      "action": "pause",
+      "after": 28,
+      "limit": 1
+    },
+    {
+      "action": "probe",
+      "after": 28,
+      "limit": 1
+    },
+    {
+      "action": "reopen",
+      "after": 29,
+      "limit": 1
+    },
+    {
+      "action": "increase",
+      "after": 36,
+      "limit": 2
+    },
+    {
+      "action": "increase",
+      "after": 40,
+      "limit": 3
+    },
+    {
+      "action": "increase",
+      "after": 44,
+      "limit": 4
+    }
+  ],
+  "8": [
+    {
+      "action": "reduce",
+      "after": 8,
+      "limit": 4
+    },
+    {
+      "action": "increase",
+      "after": 12,
+      "limit": 5
+    },
+    {
+      "action": "increase",
+      "after": 17,
+      "limit": 6
+    },
+    {
+      "action": "increase",
+      "after": 21,
+      "limit": 7
+    },
+    {
+      "action": "increase",
+      "after": 27,
+      "limit": 8
+    },
+    {
+      "action": "reduce",
+      "after": 33,
+      "limit": 4
+    },
+    {
+      "action": "increase",
+      "after": 37,
+      "limit": 5
+    },
+    {
+      "action": "increase",
+      "after": 41,
+      "limit": 6
+    },
+    {
+      "action": "reduce",
+      "after": 46,
+      "limit": 3
+    },
+    {
+      "action": "reduce",
+      "after": 49,
+      "limit": 1
+    }
+  ]
+}

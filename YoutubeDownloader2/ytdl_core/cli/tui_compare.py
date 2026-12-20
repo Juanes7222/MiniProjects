@@ -10,12 +10,13 @@ from rich.text import Text
 from textual.app import ComposeResult
 from textual.containers import Horizontal, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Button, Input, Static
+from textual.widgets import Button, DataTable, Input, Static
 
 from ..adaptive import EDITIONS, reason_text
 from ..matching import platform
 from ..utils import format_duration
 from .manual import (
+    candidate_url,
     compare_clips,
     file_version,
     install_choice,
@@ -128,6 +129,8 @@ class Compare(ModalScreen[dict]):
     Compare {background:$background; padding:1 1;}
     Compare #request {height:2; padding:0 1;}
     Compare #comparison {height:1fr;}
+    Compare #picklist {height:30%; min-height:3; max-height:10; margin-bottom:1;}
+    Compare.short #picklist {height:5; margin-bottom:0;}
     Compare .recording {width:1fr; height:1fr; background:$surface; border:round $primary; padding:0 1;}
     Compare .chosen {border:round $accent; border-title-color:$accent; border-title-style:bold;}
     Compare #notice {height:2; padding:0 1; color:$accent;}
@@ -137,7 +140,20 @@ class Compare(ModalScreen[dict]):
     Compare.short Horizontal.controls {margin-top:0;}
     """
 
-    def __init__(self, args, config, pair, old, choices, initial=0, readonly=False):
+    def __init__(
+        self,
+        args,
+        config,
+        pair,
+        old,
+        choices,
+        initial=0,
+        readonly=False,
+        *,
+        enqueue=None,
+        failure=False,
+        download=False,
+    ):
         super().__init__()
         self.args, self.config, self.pair, self.old = args, config, pair, old
         self.path = Path(old["file_path"]) if old.get("file_path") else None
@@ -146,10 +162,20 @@ class Compare(ModalScreen[dict]):
         if self.version:
             self.rows.append(local_choice(old))
         self.merge(choices)
-        i = min(initial, max(0, len(self.rows) - 1)) if not self.version else 0
+        # The inspector indexes the original results, before merge removes duplicates.
+        i = 0
+        if not self.version and 0 <= initial < len(choices):
+            target = identity(choices[initial])
+            i = next((j for j, row in enumerate(self.rows) if identity(row) == target), -1)
+            if i < 0:
+                i, download = 0, False
         self.indices = [i, (i + 1) % max(1, len(self.rows)) if len(self.rows) > 1 else -1]
         self.chosen = None
         self.readonly = readonly or args.dry_run or args.verify
+        self.enqueue = enqueue
+        self.failure = failure
+        self.direct = failure and not self.readonly and self.version is None
+        self.download = download and self.direct and 0 <= initial < len(choices)
         self.busy = self.explain = False
         self.cancel = threading.Event()
         self.player = None
@@ -173,6 +199,7 @@ class Compare(ModalScreen[dict]):
 
     def compose(self) -> ComposeResult:
         yield Static(Text(plain(self.pair[1]) + "\n" + plain(self.pair[0]), "bold"), id="request")
+        yield DataTable(id="picklist", cursor_type="row", zebra_stripes=True)
         with Horizontal(id="comparison"):
             for side in ("A", "B"):
                 with VerticalScroll(id="pane" + side, classes="recording"):
@@ -186,10 +213,10 @@ class Compare(ModalScreen[dict]):
             for key, name in (
                 ("nextA", "[ ] Cambiar A"),
                 ("hearA", "1 Oír A"),
-                ("pickA", "A Elegir"),
+                ("pickA", "A Descargar" if self.direct else "A Elegir"),
                 ("nextB", "← → Cambiar B"),
                 ("hearB", "2 Oír B"),
-                ("pickB", "B Elegir"),
+                ("pickB", "B Descargar" if self.direct else "B Elegir"),
             ):
                 yield Button(Text(name), id=key)
         with Horizontal(classes="controls"):
@@ -198,22 +225,97 @@ class Compare(ModalScreen[dict]):
                 ("model", "D Modelo"),
                 ("fingerprints", "H Huellas"),
                 ("neither", "N Ninguno"),
-                ("install", "R Guardar"),
+                ("install", "R Descargar" if self.failure else "R Guardar"),
                 ("back", "Esc Volver"),
             ):
                 yield Button(name, id=key)
 
     def on_mount(self):
         self.query_one("#install").disabled = self.readonly
+        self.query_one("#picklist").display = self.failure
+        if self.failure:
+            self.fill_list()
         self.refresh_cards()
-        self.message(
-            "Solo consulta · abre Revisión para guardar"
-            if self.readonly
-            else "Elige A o B y pulsa R para confirmar. Espacio detiene el audio."
-        )
-        if len(self.rows) < 2:
+        self.show_actions()
+        if self.download:
+            self.call_after_refresh(self.action_install)
+        elif not self.rows or (not self.failure and len(self.rows) < 2):
             self.action_search()
         self.set_interval(0.4, self.poll_audio)
+
+    def enable_download(self, choices, enqueue):
+        if not self.readonly or self.args.dry_run or self.args.verify or self.version:
+            return
+        self.enqueue = enqueue
+        self.readonly = False
+        self.failure = self.direct = True
+        self.merge(choices)
+        if self.indices[1] < 0 and len(self.rows) > 1:
+            self.indices[1] = 1
+        install = self.query_one("#install", Button)
+        install.disabled = False
+        install.label = "R Descargar"
+        for side in "AB":
+            self.query_one("#pick" + side, Button).label = side + " Descargar"
+        query = self.query_one("#query", Input)
+        self.fill_list()
+        self.refresh_cards()
+        if not self.busy and not query.display:
+            self.show_actions()
+
+    def show_actions(self):
+        if self.readonly:
+            if self.args.dry_run or self.args.verify:
+                self.message("Solo consulta · la simulación y la verificación no descargan audio")
+            else:
+                self.message("Solo consulta · la canción sigue en proceso o ya tiene una grabación")
+        elif self.direct:
+            prefix = "El lote continúa · " if self.enqueue else ""
+            self.message(
+                prefix + "↑ ↓ Cambiar A · 1/2 Oír · Intro o A descarga A · B descarga B · S Buscar"
+            )
+        else:
+            self.message("Elige A o B y pulsa R para confirmar. Espacio detiene el audio.")
+
+    def fill_list(self):
+        table = self.query_one("#picklist", DataTable)
+        table.display = bool(self.rows)
+        table.clear(columns=True)
+        table.add_columns("#", "Grabación", "Intérprete / canal", "Duración", "Fuente", "Puntos")
+        for i, row in enumerate(self.rows):
+            table.add_row(
+                str(i + 1),
+                Text(plain(row.get("title") or "—")[:55]),
+                Text(plain(row.get("artist") or row.get("channel") or "—")[:32]),
+                format_duration(row["duration"]) if row.get("duration") else "—",
+                Text(plain(row.get("source") or "—")),
+                str(row.get("score") or 0),
+            )
+        if self.rows:
+            table.move_cursor(row=self.indices[0], animate=False)
+            if not self.query_one("#query", Input).display:
+                table.focus()
+
+    def on_data_table_row_highlighted(self, event):
+        event.stop()
+        if self.busy or event.cursor_row != event.data_table.cursor_row:
+            return
+        i = event.cursor_row
+        if i == self.indices[0] or not 0 <= i < len(self.rows):
+            return
+        self.stop_audio()
+        self.chosen = None
+        if self.indices[1] == i:
+            self.indices[1] = self.indices[0]
+        self.indices[0] = i
+        self.refresh_cards()
+        self.show_actions()
+
+    def on_data_table_row_selected(self, event):
+        event.stop()
+        if not self.busy and event.cursor_row == self.indices[0]:
+            self.chosen = 0
+            self.action_install()
 
     def on_resize(self, event):
         self.set_class(event.size.height < 30, "short")
@@ -241,7 +343,7 @@ class Compare(ModalScreen[dict]):
             pane.border_subtitle = "Selección" if self.chosen == i else ""
             self.query_one("#card" + side, Static).update(card(row, self.explain, accent))
             pane.scroll_home(animate=False)
-            self.query_one("#pick" + side).disabled = not row
+            self.query_one("#pick" + side).disabled = not row or self.readonly
             self.query_one("#hear" + side).disabled = not row
         self.query_one("#model", Button).label = "D Ficha" if self.explain else "D Modelo"
 
@@ -259,7 +361,9 @@ class Compare(ModalScreen[dict]):
         else:
             self.indices[side] = i
         self.refresh_cards()
-        self.message("Cambio de candidato · elige de nuevo con A o B")
+        if self.failure:
+            self.query_one("#picklist", DataTable).move_cursor(row=self.indices[0], animate=False)
+        self.show_actions()
 
     def action_fingerprints(self):
         if self.busy:
@@ -292,10 +396,13 @@ class Compare(ModalScreen[dict]):
 
     def action_choose(self, side):
         if not self.busy and self.option(side):
+            if self.readonly:
+                self.show_actions()
+                return
             self.chosen = side
             self.refresh_cards()
-            if self.readonly:
-                self.message("Solo consulta · abre Revisión para guardar")
+            if self.direct:
+                self.action_install()
             elif self.option(side).get("local"):
                 self.message("R para confirmar el archivo local sin descargarlo de nuevo")
             else:
@@ -323,7 +430,7 @@ class Compare(ModalScreen[dict]):
 
     def hide_input(self):
         self.query_one(Input).display = False
-        self.query_one("#paneA").focus()
+        self.query_one("#picklist" if self.failure and self.rows else "#paneA").focus()
 
     async def find_more(self, query):
         try:
@@ -334,9 +441,16 @@ class Compare(ModalScreen[dict]):
             self.merge(items)
             if self.rows and len(self.rows) > n:
                 self.chosen = None
-                self.indices[1] = max(1, n) if len(self.rows) > 1 else -1
+                if self.failure:
+                    self.indices = [n, 0 if n else 1 if len(self.rows) > 1 else -1]
+                else:
+                    self.indices[1] = max(1, n) if len(self.rows) > 1 else -1
+            if self.failure:
+                self.fill_list()
             self.refresh_cards()
-            self.message(f"{len(self.rows) - n} alternativas nuevas · {len(self.rows)} en total")
+            self.message(
+                f"{len(self.rows) - n} alternativas nuevas · {len(self.rows)} en total · S Buscar más"
+            )
         except Exception as error:
             self.message(f"No se pudo completar la búsqueda · {type(error).__name__}")
         finally:
@@ -402,8 +516,13 @@ class Compare(ModalScreen[dict]):
     def action_install(self):
         from .tui import Dialog
 
-        if self.busy or self.readonly:
+        if self.readonly:
+            self.show_actions()
             return
+        if self.busy:
+            return
+        if self.failure and self.chosen is None and self.option(0):
+            self.chosen = 0
         if self.chosen is None:
             self.message("Selecciona primero A o B")
             return
@@ -419,16 +538,36 @@ class Compare(ModalScreen[dict]):
         )
         warning = "Se guardará tu aprobación para esta canción."
         if not local:
+            try:
+                candidate_url(row)
+            except ValueError as exc:
+                self.message(str(exc))
+                return
+        if not local and platform(row) == "youtube":
             warning += " Se fijará este ID de YouTube para futuras búsquedas."
+        if self.enqueue:
+            warning += " La descarga se hará en segundo plano sin reemplazar archivos."
         if row.get("gates") or row.get("review"):
             warning += " Hay advertencias de selección. Comprueba el intérprete y la edición."
 
         def confirm(ok):
             if ok:
+                if self.enqueue:
+                    try:
+                        if self.enqueue(row, self.rows):
+                            self.busy = True
+                            self.dismiss(dict(mode="En cola", rows=self.rows))
+                            return
+                    except ValueError as exc:
+                        self.message(str(exc))
+                        return
                 self.busy = True
                 self.message("Verificando y guardando la selección…")
                 self.run_worker(self.commit(row))
 
+        if self.direct and not local:
+            confirm(True)
+            return
         self.app.push_screen(
             Dialog(
                 f"{operation}\n{plain(self.pair[0])} · {plain(self.pair[1])}\n\n{plain(row.get('title'))}\n{plain(row.get('channel') or '')} · {plain(row.get('id'))}\n\n{warning}",
@@ -453,6 +592,19 @@ class Compare(ModalScreen[dict]):
                 await asyncio.to_thread(feedback, self.args, self.config, cand, True)
                 outcome = dict(mode="Aceptación", backup=None, warnings=[])
             else:
+                if self.enqueue:
+                    # The last automatic job can finish while the user is
+                    # reading the dialog. The batch writer must be closed first.
+                    from ..state import load_state
+
+                    while self.app.running:
+                        await asyncio.sleep(0.1)
+                    state = await asyncio.to_thread(
+                        load_state, self.args.output, self.config.STATE_FILE
+                    )
+                    self.old = state["downloads"].get("::".join(self.pair), {})
+                    if self.old.get("file_path"):
+                        raise ValueError("Ya existe una grabación. Se conservó el archivo.")
                 entry, backup, warnings = await asyncio.to_thread(
                     install_choice, self.args, self.config, self.pair, row, self.old, self.version
                 )

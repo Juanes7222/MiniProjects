@@ -10,6 +10,14 @@ from ..utils import format_duration
 from .tui_events import failure_code, plain
 
 FAILURES = {
+    "no_results": ("Sin resultados", "La búsqueda no devolvió grabaciones válidas."),
+    "connection_reset": (
+        "Conexión cortada",
+        "La transferencia se interrumpió. Se conservará el archivo parcial si está disponible.",
+    ),
+    "http_429": ("HTTP 429", "La fuente ha limitado la frecuencia de las solicitudes."),
+    "timeout": ("Tiempo agotado", "El servidor no respondió a tiempo."),
+    "server_error": ("Error remoto", "La fuente devolvió un error del servidor."),
     "http_403": (
         "HTTP 403",
         "El servidor denegó el acceso al archivo. Puedes reintentar más tarde.",
@@ -30,6 +38,7 @@ LABELS = {
     "rejected": "Rechazada",
 }
 STAGES = {
+    "network_wait": "Espera de red",
     "search": "Búsqueda",
     "verify": "Verificación",
     "post": "Posproceso",

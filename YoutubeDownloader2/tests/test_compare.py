@@ -14,6 +14,8 @@ from ytdl_core.cli.tui_events import TerminalEvents, snapshot
 from ytdl_core.cli.tui_session import History
 from ytdl_core.cli.tui_start import Launcher
 from ytdl_core.config import Config
+from ytdl_core.core import MusicDownloader
+from ytdl_core.result import DownloadResult
 from ytdl_core.state import save_state, load_state
 
 PAIR = ("Marcos Witt", "De Gloria En Gloria")
@@ -28,6 +30,243 @@ ROW = dict(
     score=255,
 )
 OTHER = dict(ROW, id="4iUEq3VOHos", title="Otra edición")
+
+
+def test_provider_crash_keeps_candidates_for_manual_selection(tmp_path, monkeypatch):
+    events = TerminalEvents()
+    dl = MusicDownloader(events=events, musicbrainz=False)
+    dl.decision_classifier = Mock()
+    dl.decision_classifier.select.side_effect = RuntimeError("provider offline")
+    ranked = [(dict(r, _source="youtube"), r["score"], {}) for r in (OTHER, ROW)]
+    monkeypatch.setattr("ytdl_core.core.search_all_sources", lambda *a, **kw: [ROW])
+    monkeypatch.setattr("ytdl_core.core.select_best_result", lambda *a, **kw: (None, ranked))
+    with pytest.raises(RuntimeError, match="provider offline"):
+        dl._search_and_select(
+            *PAIR,
+            tmp_path,
+            {},
+            threading.Lock(),
+            KEY,
+            DownloadResult(*PAIR),
+            threading.Event(),
+            None,
+        )
+    choices = []
+    while not events.messages.empty():
+        kind, _, (_, value) = events.messages.get_nowait()
+        if kind == "candidates":
+            choices = value
+    assert [x["id"] for x in choices] == [OTHER["id"], ROW["id"]]
+
+
+@pytest.mark.parametrize(
+    "route",
+    ["enter", "search", "late", "inspector", "button", "history", "prior", "library", "early"],
+)
+def test_live_failed_choice_runs_alongside_batch(tmp_path, monkeypatch, route):
+    empty, late = route == "search", route == "late"
+    args = parse_args(
+        [
+            "--tui",
+            "--data",
+            json.dumps(SONGS),
+            "--output",
+            str(tmp_path),
+            "--skip-fingerprint",
+            "--no-silence-check",
+        ]
+    )
+    args.acoustid_key = None
+    cfg = Config(STATE_FLUSH_INTERVAL=0.01, PERFORMANCE_HISTORY=False)
+    cfg.SELECTION_RULES_PATH = str(tmp_path / "rules.json")
+    sink = TerminalEvents()
+    dl = MusicDownloader(config=cfg, events=sink, workers=2)
+    songs = {PAIR[0]: [PAIR[1], "Automatic"]}
+    if route == "prior":
+        songs = {PAIR[0]: ["Automatic"]}
+        history = History(tmp_path)
+        history.save([(PAIR, "Descarga", {"status": "failed"}, [OTHER, ROW])])
+        history.close()
+    release = threading.Event()
+    finish_selection = threading.Event()
+    fetching = threading.Event()
+    finish_choice = threading.Event()
+    calls = []
+
+    def select(job):
+        if job.song == PAIR[1]:
+            job.result.reason = (
+                "No valid result" if empty else "Decider: no valid heuristic candidate"
+            )
+            if not empty:
+                sink.on_candidates_scored(
+                    *PAIR, [(dict(r, _source="youtube"), r["score"], {}) for r in (OTHER, ROW)]
+                )
+            if route == "early":
+                finish_selection.wait(20)
+            dl._save_result(
+                job.state,
+                job.state_lock,
+                job.key,
+                "failed",
+                None,
+                None,
+                None,
+                job.output_dir,
+                result=job.result,
+                writer=dl._state_writer,
+            )
+        else:
+            release.wait(20)
+            job.result.status = "skipped"
+            dl._save_result(
+                job.state,
+                job.state_lock,
+                job.key,
+                "skipped",
+                None,
+                None,
+                None,
+                job.output_dir,
+                result=job.result,
+                writer=dl._state_writer,
+            )
+        return False
+
+    def download(url, folder, *args):
+        calls.append(url)
+        fetching.set()
+        finish_choice.wait(20)
+        path = folder / "chosen.mp3"
+        path.write_bytes(b"chosen audio")
+        return path, ""
+
+    monkeypatch.setattr(dl, "_prime_catalogs", lambda *a: None)
+    monkeypatch.setattr(dl, "_stage_select", select)
+    monkeypatch.setattr("ytdl_core.core.execute_download", download)
+    monkeypatch.setattr("ytdl_core.core.embed_and_verify", lambda *a: True)
+    monkeypatch.setattr("ytdl_core.core.check_duration", lambda *a: (True, 234, None))
+    monkeypatch.setattr("ytdl_core.cli.tui_compare.more_candidates", lambda *a: [ROW])
+
+    async def scenario():
+        app = Dashboard(args, cfg, songs, sink, dl)
+        async with app.run_test(size=(130, 38)) as pilot:
+            try:
+                await pilot.pause(0.35)
+                assert app.running
+                if route == "early":
+                    await pilot.press("c", "b")
+                    assert isinstance(app.screen, Compare) and app.screen.readonly
+                    assert not calls
+                    finish_selection.set()
+                    await pilot.pause(0.3)
+                if route == "prior":
+                    assert PAIR not in app.queue
+                else:
+                    assert app.queue[PAIR]["status"] == "failed"
+                if route == "library":
+                    await pilot.press("3")
+                elif route != "early":
+                    await pilot.press("4" if route in ("history", "prior") else "e")
+                if route in ("inspector", "prior"):
+                    await pilot.press("right_square_bracket")
+                    assert app.choice == 1
+                else:
+                    if route != "early":
+                        await pilot.press("c")
+                    assert isinstance(app.screen, Compare) and app.screen.direct
+                    if empty:
+                        await pilot.press("m", "enter")
+                        await pilot.pause(0.25)
+                    elif route not in ("button", "history"):
+                        await pilot.press("down")
+                    side = 1 if route in ("button", "history") else 0
+                    assert app.screen.option(side)["id"] == ROW["id"]
+                assert not calls
+                if late:
+                    release.set()
+                    finish_choice.set()
+                    for _ in range(40):
+                        if not app.running:
+                            break
+                        await pilot.pause(0.05)
+                    assert not app.running
+                if route == "button":
+                    await pilot.click("#pickB")
+                else:
+                    await pilot.press({"history": "b", "enter": "enter"}.get(route, "a"))
+                await pilot.pause(0.35)
+                assert app.screen is app.home and app.running != late
+                assert fetching.is_set(), app.queue[PAIR]
+                assert calls == ["https://www.youtube.com/watch?v=E_ryat31qT8"]
+                release.set()
+                await pilot.pause(0.3)
+                assert app.queue[(PAIR[0], "Automatic")]["status"] == "skipped"
+                assert app.running != late
+                finish_choice.set()
+                for _ in range(40):
+                    await pilot.pause(0.05)
+                    if not app.running:
+                        break
+                assert not app.running
+                assert app.queue[PAIR]["status"] == "verified", app.queue[PAIR]
+                assert app.completed() == 2
+                assert PAIR not in app.pending
+                assert app.history.recent()[0][-2] == "Selección"
+                if route == "history":
+                    # The old attempt remains visible, but its recording is resolved.
+                    assert app.item(app.selected())[1]["status"] == "failed"
+                    await pilot.press("a", "c", "b", "r")
+                    assert isinstance(app.screen, Compare) and app.screen.readonly
+                    assert len(calls) == 1
+                    await pilot.press("escape")
+            finally:
+                finish_selection.set()
+                release.set()
+                finish_choice.set()
+
+    asyncio.run(scenario())
+    state = load_state(tmp_path)["downloads"]
+    assert state[KEY]["human_verified"] and state[KEY]["final_candidate_id"] == ROW["id"]
+    assert state[PAIR[0] + "::Automatic"]["status"] == "skipped"
+    assert (tmp_path / PAIR[0] / (PAIR[1] + ".mp3")).read_bytes() == b"chosen audio"
+    assert json.loads((tmp_path / "rules.json").read_text("utf8"))[KEY]["youtube_id"] == ROW["id"]
+    queue = tmp_path / "retry_queue.json"
+    assert not queue.exists() or not json.loads(queue.read_text("utf8"))["items"]
+    assert not list(tmp_path.glob(".ytdl-stage-*"))
+
+
+def test_other_sources_only_rebuild_public_track_links():
+    assert (
+        manual.candidate_url(dict(source="soundcloud", id="123"))
+        == "https://api.soundcloud.com/tracks/123"
+    )
+    page = "https://artist.bandcamp.com/track/name"
+    items = snapshot(
+        [(dict(id="987", _source="bandcamp", webpage_url=page + "?token=secret"), 99, {})]
+    )
+    assert manual.candidate_url(items[0]) == page
+    assert "secret" not in json.dumps(items)
+    for slugs in ("user@evil.test/song", "../../media", "host/name?token=secret"):
+        with pytest.raises(ValueError):
+            manual.candidate_url(dict(source="bandcamp", public_track=slugs))
+
+
+def test_live_rejects_occupied_destination(tmp_path, monkeypatch):
+    from ytdl_core.cli.live_choices import LiveChoices
+    from ytdl_core.statewriter import CoalescingStateWriter
+
+    args, config, old, original = setup_test(tmp_path, monkeypatch)
+    sink = TerminalEvents()
+    live = LiveChoices(args, config, sink)
+    writer = CoalescingStateWriter({"downloads": {KEY: old}}, tmp_path)
+    live.bind(writer, None, threading.Event())
+    assert live.submit(PAIR, ROW)
+    assert not live.close()
+    assert not live.submit(PAIR, ROW)
+    assert original.read_bytes() == b"old audio"
+    assert writer.state["downloads"][KEY] == old
+    assert not (tmp_path / "rules.json").exists()
 
 
 def setup_test(folder, monkeypatch):
@@ -204,9 +443,10 @@ def test_manual_search_does_not_change_request_or_pin(tmp_path, monkeypatch):
     assert config.SELECTION_RULES["marcos witt::de gloria en gloria"]["youtube_id"] == "0O2XfbxNIPc"
 
 
-def test_simulation_read_only(tmp_path, monkeypatch):
+@pytest.mark.parametrize("mode", ["dry_run", "verify"])
+def test_simulation_read_only(tmp_path, monkeypatch, mode):
     args, config, _, path = setup_test(tmp_path, monkeypatch)
-    args.dry_run = True
+    setattr(args, mode, True)
 
     async def check():
         app = Dashboard(args, config, SONGS, TerminalEvents(), None)

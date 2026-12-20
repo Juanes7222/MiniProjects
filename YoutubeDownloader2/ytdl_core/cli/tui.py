@@ -34,6 +34,9 @@ F       Alternar filtro en la cola
 Intro   Ampliar el detalle    ·    Esc vuelve o limpia
 [ ]     Comparar candidatos    ·    ↑ ↓ desplazan el detalle
 C       Comparación A/B, escuchar, buscar y elegir
+E       Ver fallidas · [ ] explorar · A descargar la resaltada
+        C abre la lista · ↑ ↓ cambiar A · 1/2 oír · S buscar más
+        Intro o A descarga A · B descarga B sin detener el lote
 < >     Ajustar el ancho del detalle
 Z       Ampliar tabla    ·    M modo simple    ·    T tema
 El panel indica ocupados/límite, plazas libres, cola y tiempo
@@ -81,6 +84,7 @@ class Dashboard(App[None]):
         Binding("w", "workers", "Trabajos"),
         Binding("slash", "find", "Buscar"),
         Binding("c", "compare", "Comparar"),
+        Binding("e", "failures", "Fallidas"),
         Binding("f", "filter", "Filtrar"),
         Binding("p", "pause", "Pausa"),
         Binding("l", "listen", "Oír"),
@@ -375,19 +379,29 @@ class Dashboard(App[None]):
             if width >= 110 and height >= 31 and len(self.work.caps) > 1
             else 2
         )
-        if self.panel.styles.height.value != lines:
-            self.panel.styles.height = lines
-        self.panel.update(
-            self.work.panel(
-                self.queue,
-                time.monotonic(),
-                max(1, width - 6),
-                lines,
-                self.current_theme.accent or "cyan",
-                self.current_theme.warning or "yellow",
-                not self.sink.ready.is_set(),
-            )
+        network = bool(self.work.network) and lines == 4
+        if self.panel.styles.height.value != lines + int(network):
+            self.panel.styles.height = lines + int(network)
+        panel = self.work.panel(
+            self.queue,
+            time.monotonic(),
+            max(1, width - 6),
+            lines,
+            self.current_theme.accent or "cyan",
+            self.current_theme.warning or "yellow",
+            not self.sink.ready.is_set(),
         )
+        if network:
+            panel.append("\n")
+            panel.append_text(
+                self.work.network_line(
+                    time.monotonic(),
+                    width - 6,
+                    self.current_theme.accent or "cyan",
+                    self.current_theme.warning or "yellow",
+                )
+            )
+        self.panel.update(panel)
 
     def summary(self):
         self.worker_panel()
@@ -442,6 +456,8 @@ class Dashboard(App[None]):
                 "bold red" if failures else "dim",
             )
             if failures and self.size.width >= 110:
+                if self.mode == "Descarga":
+                    bar.append("E Ver   ", accent)
                 denied = sum(r.get("failure_code") == "http_403" for r in self.queue.values())
                 if denied:
                     bar.append(f"{denied} HTTP 403   ", "bold yellow")
@@ -476,6 +492,11 @@ class Dashboard(App[None]):
             if kind == "pools":
                 self.work.pools(*value)
                 continue
+            if kind == "network":
+                notice = self.work.network_update(value)
+                if notice:
+                    self.note(notice, value["action"] in ("reduce", "pause"))
+                continue
             if kind == "error":
                 self.failure = value
                 self.note(value, True)
@@ -500,7 +521,26 @@ class Dashboard(App[None]):
                     if code := failure_code(value):
                         value["failure_code"] = code
                     self.queue[key] = value
-                    save.append((key, self.mode, value, self.choices.get(key, [])))
+                    if self.screen is not self.home and self.can_choose(key, value):
+                        self.enable_open_comparison(key, value)
+                    manual = value.get("selection_method") == "manual"
+                    if manual and value.get("human_verified"):
+                        self.pending.pop(key, None)
+                        self.records[key] = value
+                        self.notify(f"Selección descargada · {plain(key[1])}")
+                    elif manual and value.get("status") == "failed":
+                        self.notify(
+                            f"No se pudo descargar · {plain(key[1])} · C para elegir otra",
+                            severity="warning",
+                        )
+                    save.append(
+                        (
+                            key,
+                            "Selección" if manual else self.mode,
+                            value,
+                            self.choices.get(key, []),
+                        )
+                    )
                     event = label(value)
                 else:
                     if kind == "candidates":
@@ -750,7 +790,9 @@ class Dashboard(App[None]):
         )
         empty = self.home.query_one("#empty", Static)
         empty.update(
-            "Sin coincidencias"
+            "Sin fallos pendientes · E para volver"
+            if self.view == 1 and self.filter_index == 3 and not self.search_text
+            else "Sin coincidencias"
             if self.search_text or self.filter_index
             else ("Cola vacía", "Sin pendientes", "Sin registros", "Sin actividad guardada")[
                 self.view - 1
@@ -791,6 +833,10 @@ class Dashboard(App[None]):
             candidates = row.get("candidates", [])
         else:
             candidates = self.choices.get(pair, []) if self.view == 1 else []
+        if self.can_choose(pair, row):
+            self.inspector.border_subtitle = (
+                "A Descargar · C Comparar" if candidates else "C Elegir grabación"
+            )
         self.choice = min(self.choice, max(0, len(candidates) - 1))
         self.content.update(
             details(
@@ -921,7 +967,7 @@ class Dashboard(App[None]):
         self.search.display = False
         self.focused_key = None
         self.filter_index = 0
-        if index == 4:
+        if index == 4 or (index == 3 and self.running):
             self.reload_records()
         self.keys = []
         self.layout_panels()
@@ -1023,28 +1069,88 @@ class Dashboard(App[None]):
                 return
         self.notify("No hay candidatos guardados en esta fila")
 
-    def action_compare(self):
+    def action_failures(self):
+        if self.view != 1:
+            self.action_view(1)
+        if self.expanded or self.zoom:
+            self.expanded = self.zoom = False
+            self.layout_panels()
+        self.filter_index = 0 if self.filter_index == 3 else 3
+        self.rebuild()
+        self.table.focus()
+
+    def can_choose(self, pair, current):
+        # A historical failure may already have been retried in this batch.
+        latest = self.queue.get(pair, self.records.get(pair, current))
+        return (
+            self.mode in ("Descarga", "Revisión")
+            and not self.closing
+            and latest.get("status") == "failed"
+        )
+
+    def enable_open_comparison(self, pair, current):
+        """A search can fail while the user is already comparing its candidates."""
+        from .tui_compare import Compare
+
+        screen = self.screen
+        if isinstance(screen, Compare) and screen.pair == pair:
+            screen.enable_download(
+                self.choices.get(pair, []),
+                lambda row, rows: self.enqueue_choice(pair, current, row, rows),
+            )
+
+    def enqueue_choice(self, pair, current, row, rows):
+        if not self.can_choose(pair, current):
+            raise ValueError("Esta canción ya cambió de estado.")
+        live = self.sink.live_choices
+        if not self.running or not live or not live.submit(pair, row):
+            return False
+        self.choices[pair] = list(rows)
+        self.work.elapsed.pop(pair, None)
+        if pair not in self.queue:
+            self.full_positions[pair] = len(self.queue)
+            self.cached_layout = None
+        self.queue[pair] = dict(
+            status="En cola manual",
+            source=row.get("source"),
+            final_candidate_id=row["id"],
+            matched_title=row.get("title"),
+        )
+        self.note(f"Selección en cola · {pair[1]} · {row['id']}")
+        self.notify(f"En cola manual · {plain(pair[1])}")
+        self.rebuild()
+        self.summary()
+        return True
+
+    def action_compare(self, *, download=False):
         from .tui_compare import Compare
 
         key = self.selected()
         if not key or self.view == 5:
             return
-        pair, _ = self.item(key)
+        pair, current = self.item(key)
+        failure = self.can_choose(pair, current)
+        live = self.running and failure
         candidates = (
             self.history.detail(key).get("candidates", [])
             if self.view == 4
+            else self.choices.get(pair, [])
+            if failure and self.view == 1 and self.mode == "Descarga"
             else self.choices.get(pair) or self.history.choices(pair)
         )
         _stop_player(self.player)
         self.player = self.playing = None
-        readonly = self.running or self.view == 4
+        readonly = (self.running or self.view == 4) and not failure
 
         def finish(outcome):
             if not outcome:
                 return
             rows = [r for r in outcome["rows"] if not r.get("local")]
             mode = outcome["mode"]
-            if not readonly:
+            if mode == "En cola":
+                self.render_detail()
+                return
+            if not comparison.readonly:
                 self.choices[pair] = rows
             if mode == "Ninguno":
                 self.note(f"Sin selección · {pair[1]}")
@@ -1064,18 +1170,22 @@ class Dashboard(App[None]):
                 self.summary()
             self.render_detail()
 
-        self.push_screen(
-            Compare(
-                self.args,
-                self.config,
-                pair,
-                self.records.get(pair, {}),
-                candidates,
-                self.choice,
-                readonly,
-            ),
-            finish,
+        comparison = Compare(
+            self.args,
+            self.config,
+            pair,
+            {} if live else self.records.get(pair, {}),
+            candidates,
+            self.choice,
+            readonly,
+            enqueue=(lambda row, rows: self.enqueue_choice(pair, current, row, rows))
+            if live
+            else None,
+            failure=failure,
+            download=download
+            and (self.view == 4 or (self.view == 1 and bool(self.choices.get(pair)))),
         )
+        self.push_screen(comparison, finish)
 
     def action_width(self, delta):
         self.panel_width = max(30, min(55, self.panel_width + delta))
@@ -1152,8 +1262,20 @@ class Dashboard(App[None]):
 
     def action_judge(self, accepted):
         key = self.selected()
-        if self.view != 2 or not key or self.running or self.args.dry_run:
-            self.notify("Abre Revisión tras finalizar el lote, fuera de una simulación")
+        if not key or self.view == 5:
+            return
+        if accepted and self.can_choose(*self.item(key)):
+            self.action_compare(download=True)
+            return
+        if self.args.dry_run or self.args.verify:
+            self.notify("Solo consulta · la simulación y la verificación no descargan audio")
+            return
+        if self.view != 2 or self.running:
+            self.notify(
+                "A descarga un candidato de una canción fallida · E para ver fallidas"
+                if accepted
+                else "X rechaza archivos locales en Revisión"
+            )
             return
         cand = self.pending[key]
         if not cand["path"]:
@@ -1197,6 +1319,15 @@ class Dashboard(App[None]):
 
     def action_retry(self):
         key = self.selected()
+        if (
+            self.running
+            and self.view == 1
+            and key
+            and self.mode == "Descarga"
+            and self.queue[key].get("status") == "failed"
+        ):
+            self.action_compare()
+            return
         if (
             self.view != 1
             or not key
@@ -1274,6 +1405,7 @@ class Dashboard(App[None]):
             ("Alternar trabajos y esperas", self.action_workers),
             ("Modo simple o avanzado", self.action_simple),
             ("Reintentar", self.action_retry),
+            ("Ver fallidas", self.action_failures),
             ("Escuchar", self.action_listen),
             ("Ayuda", self.action_guide),
             ("Salir", self.action_leave),

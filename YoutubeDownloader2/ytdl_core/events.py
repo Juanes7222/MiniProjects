@@ -109,6 +109,21 @@ class DownloaderEvents:
     def on_download_start(self, artist: str, song: str, url: str) -> None:
         """Fired just before yt-dlp starts downloading."""
 
+    def on_download_resume(self, artist: str, song: str) -> None:
+        """A waiting download is active again."""
+
+    def on_network(self, update: dict) -> None:
+        """A source has changed its transfer activity or concurrency."""
+
+    def on_network_wait(self, artist: str, song: str, source: str) -> None:
+        """The source is busy or paused."""
+
+    def on_deferred(self, artist: str, song: str, cause: str) -> None:
+        """Retry the selected recording after the first pass."""
+
+    def on_partial_resume(self, artist: str, song: str, offset: int) -> None:
+        """The first progress sample continued an existing partial file."""
+
     def on_download_progress(
         self,
         artist: str,

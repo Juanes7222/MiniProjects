@@ -110,6 +110,45 @@ biblioteca utiliza un grupo propio. La simulación con `--dry-run` sigue siendo
 secuencial. La [prueba de carga sin red](../FASE11.md) reproduce las cuatro
 etapas en un directorio temporal.
 
+## Cómo elegir una grabación sin parar el lote
+
+Desde **Descargas**, puedes corregir una búsqueda o selección fallida
+en cuanto la canción aparezca como fallida. Las demás canciones siguen
+avanzando mientras escuchas las opciones y descargas la que prefieres.
+
+1. Pulsa **E** para ver las fallidas. Elige la canción. Con **[** y **]**
+   puedes explorar los candidatos del inspector y con **A** descargar
+   directamente el que estás viendo. Para comparar antes de elegir, pulsa
+   **C** o, mientras el lote sigue en curso, **R**.
+2. La tabla muestra título, intérprete o canal, duración, fuente y puntos.
+   **↑** y **↓** cambian la grabación A. **1** reproduce A, **2** reproduce B
+   y **Espacio** detiene la escucha. Pulsa **D** para consultar la evaluación
+   disponible. Las advertencias ayudan a distinguir versiones y covers.
+3. Si faltan candidatos, pulsa **S**. El campo se abre automáticamente si
+   la búsqueda quedó vacía. Escribe una consulta y pulsa **Intro** o déjala
+   vacía para ampliar la búsqueda en las fuentes configuradas. Se conserva
+   el nombre solicitado en tu lista.
+4. Comprueba el canal y el identificador. **Intro** en la tabla o **A**
+   descarga la fila resaltada. **B** descarga la segunda ficha. Estas teclas
+   envían la elección directamente a la cola. Para salir sin elegir, pulsa
+   **Esc** antes de iniciar la descarga.
+5. La fila sale de **Fallidas** al entrar en la cola manual. Pulsa **E**
+   para volver a todas las canciones. Puedes seguir eligiendo mientras se
+   procesan las selecciones anteriores. Cuando la grabación se guarda,
+   aparece como **Verificada**. Si falla vuelve a **Fallidas**.
+
+Cada elección reserva el próximo cupo disponible de su fuente. El panel
+procesa una elección manual a la vez y respeta el máximo de descargas del
+lote. Prueba únicamente la grabación que elegiste. Conserva las comprobaciones
+de archivo, duración y huella que correspondan. Si ya hay un archivo en el
+destino, la selección en curso lo conserva. El reemplazo deliberado sigue
+disponible desde la revisión con copia de seguridad.
+
+Las selecciones aprobadas se guardan en las reglas de la canción. Para
+YouTube se fija el ID, y las demás fuentes necesitan un identificador o
+una página pública de la pista. Si el lote termina mientras comparas, el
+panel puede completar la elección desde la misma pantalla.
+
 ## Cómo interpretar los fallos
 
 En **Descargas**, pulsa **/** y escribe `403` para ver los accesos denegados.
@@ -118,6 +157,7 @@ tienen ese error. Abre el inspector con **Intro** para revisar el ID elegido.
 
 | Estado | Significado |
 | --- | --- |
+| Sin resultados | No hay candidatos válidos. Abre **C** y prueba otra consulta. |
 | HTTP 403 | El servidor denegó el acceso. Si ya hay un ID elegido, la selección terminó y falló la descarga. |
 | Sin elección | Los candidatos no superaron la verificación. Revisa los motivos en la ficha. |
 | Error de IA | La evaluación del modelo falló. |
@@ -132,6 +172,42 @@ Para probar con dos descargas simultáneas en un lote interrumpido usa
 `.\.venv\Scripts\ytdl.exe resume --decider --stage-workers 4 2 2 2`.
 Reducir la concurrencia es una prueba de diagnóstico. Un 403 puede persistir.
 `resume` continúa las pendientes y `retry` procesa todos los fallos de la cola.
+
+## Control de red y recuperación
+
+Al descargar una lista, el ajuste de red se activa por defecto. Con
+`ytdl download song.json --stage-workers 8 3 8 2 --skip-existing`, el tercer
+valor fija un máximo de ocho descargas simultáneas. La CPU y la memoria pueden
+reducir la capacidad del grupo. Dentro de ese grupo se regula cada fuente.
+`--fixed-workers` desactiva los cambios de concurrencia y conserva las pausas
+de protección y los reintentos.
+
+En **Descargas**, la línea **Red** muestra la fuente, las transferencias activas,
+el límite actual y el máximo, junto con el resultado de los intentos. Un mismo
+tema puede generar varios intentos. El contador de fallos de la cabecera solo
+incluye resultados definitivos. La velocidad total sigue en la cabecera.
+Desde 110 columnas y 31 filas se muestra la línea completa. La vista de
+dos filas resume el límite o la pausa dentro de **Actividad**. La vista de
+una fila y el modo simple ocultan estos datos.
+En **Actividad** se registran los cambios de límite, las pausas y la recuperación.
+
+- **Espera de red** indica que se espera un cupo o una prueba de recuperación.
+  Dos fallos de red entre los últimos cinco intentos reducen el límite a la
+  mitad. Cada cuatro aciertos seguidos vuelve a subir en una unidad. Si ya había
+  más transferencias activas que el nuevo límite, se dejan terminar.
+- **Pausa** se activa tras tres fallos seguidos o un HTTP 429. Tras 15 segundos
+  se permite una sola prueba. Si falla por red, la espera se duplica hasta
+  dos minutos. Un fallo aislado de acceso HTTP 403 se reserva para el final.
+- **Para el final** conserva el video elegido. Los cortes de conexión, tiempos
+  agotados y errores 5xx admiten un reintento con espera aleatoria y, si falla,
+  uno al terminar el lote. No se repiten la búsqueda ni la selección del modelo.
+  La cola de reintentos recibe el resultado definitivo de la canción.
+- **Reanudada** indica que se retomó una transferencia parcial. Las descargas
+  incompletas se guardan en `.ytdl-parts` dentro de la carpeta de salida. La
+  clave separa artista, canción, URL, calidad y formato. Si el servidor no
+  acepta el rango solicitado, yt-dlp puede empezar desde cero.
+
+Consulta la [comparación con 49 grabaciones](prueba-403/adaptativa/README.md).
 
 ## Qué revisar antes de aceptar una canción
 
@@ -161,9 +237,9 @@ alternativo. Un guion indica que la fuente no proporcionó ese dato.
 
 1. Selecciona una canción y pulsa **C**. Si existe un archivo local aparecerá
    en A. Puedes abrir la comparación desde Descargas, Revisión, Biblioteca e
-   Historial. Durante el lote y en Historial, Verificación o Simulación, la
-   comparación es de consulta. Para guardar, abre Revisión o Biblioteca
-   en una sesión de revisión o tras finalizar una descarga.
+   Historial. Si el estado actual de la canción es **Fallida**, puedes elegir
+   desde cualquiera de esas vistas mientras el lote sigue en curso. Las filas
+   activas, la Verificación y la Simulación permiten consultar sin guardar.
 2. Cambia A con `[` y `]`, y B con las flechas izquierda y derecha. Si no
    hay suficientes candidatos se abre el campo de búsqueda. Pulsa **S** para
    abrirlo cuando quieras. Intro con el campo vacío amplía la búsqueda en las
@@ -178,9 +254,10 @@ alternativo. Un guion indica que la fuente no proporcionó ese dato.
    votos indican el orden que vio el modelo. Las preguntas originales solo
    están disponibles para evaluaciones guardadas a partir de esta versión.
    Las búsquedas manuales usan la heurística. Pulsa **D** para volver.
-5. Pulsa **A** o **B** para elegir. Cambiar de candidato borra la selección.
-   **N** vuelve sin elegir y sin generar rechazos. **R** abre la confirmación.
-   Esc cancela. Confirmar el archivo local lo acepta sin una nueva descarga.
+5. En una canción fallida sin archivo, **A** o **B** inicia la descarga de
+   esa ficha. Si hay un archivo local, elige con **A** o **B** y pulsa **R**
+   para confirmar. Confirmar el archivo local lo acepta sin una nueva descarga.
+   **N** vuelve sin elegir y sin generar rechazos.
 
 Al confirmar un video de YouTube, el panel descarga exclusivamente el ID
 elegido en una carpeta temporal. Si falla, mantiene el archivo anterior.
@@ -206,11 +283,13 @@ opciones avanzadas de la CLI, credenciales ni transferencias por bytes.
 | --- | --- |
 | `1` a `5` | Descargas, Revisión, Biblioteca, Historial y Ajustes |
 | `C` | Abrir la comparación A/B de la canción seleccionada |
+| `E` | Alternar entre fallidas y todas las descargas |
 | `/`, Intro, Esc | Buscar, volver a la tabla y limpiar el filtro |
 | `W` | Alternar en curso, esperas, fallidas y todas |
 | `F` | Alternar todas, en curso, por revisar, fallidas, listas y esperas |
 | `P` | Pausar o reanudar la entrada de canciones. Las que ya empezaron continúan |
-| `R` | Reintentar una descarga fallida o una búsqueda sin propuesta tras finalizar |
+| `R` | Durante el lote, elegir una grabación fallida. Al finalizar, reintentar la búsqueda automática |
+| `A` | En el inspector de una fallida, descargar el candidato visible. En Revisión, aceptar el archivo local con confirmación |
 | `Q` | Salir. Si el lote sigue activo se pide confirmación y se espera a las canciones en curso |
 | `F5` | Recargar el estado y el historial al terminar el lote |
 | Intro, Esc | Ampliar el inspector y volver a la tabla |

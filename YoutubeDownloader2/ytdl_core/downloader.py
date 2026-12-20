@@ -9,6 +9,7 @@ used by fingerprint verification.
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 import threading
 import time
@@ -106,6 +107,13 @@ def execute_download(
     safe_song = sanitize_filename(song)
     target_file = migrate_legacy_audio_path(output_dir / safe_artist / f"{safe_song}.{fmt}")
     output_template = target_file.with_suffix(".%(ext)s")
+    if config.RESUME_DOWNLOADS:
+        # A title can map to different recordings or streams on successive
+        # runs. Never append bytes from one candidate/format to another.
+        key = "\0".join((artist, song, url, fmt, quality))
+        digest = hashlib.sha256(key.encode()).hexdigest()[:32]
+        partials = output_dir / ".ytdl-parts"
+        output_template = partials / f"{digest}.%(format_id)s.%(ext)s"
     progress_hook = make_progress_hook(events, artist, song)
     ydl_opts = build_ytdlp_base_opts(
         output_dir=output_dir,
@@ -128,6 +136,19 @@ def execute_download(
         config=config,
         on_step=lambda message: events.on_info(message),
     )
+
+    if config.RESUME_DOWNLOADS:
+        ydl_opts.update(continuedl=True, nopart=False, skip_unavailable_fragments=False)
+        offsets = {p.name: p.stat().st_size for p in partials.glob(f"{digest}.*.part")}
+
+        def resume_progress(event):
+            if event.get("status") == "downloading":
+                offset = offsets.pop(Path(event.get("tmpfilename") or "").name, 0)
+                if offset and (event.get("downloaded_bytes") or 0) > offset:
+                    events.on_partial_resume(artist, song, offset)
+
+        if offsets:
+            ydl_opts["progress_hooks"].append(resume_progress)
 
     downloaded_file: Optional[Path] = None
     last_error = ""
@@ -163,7 +184,18 @@ def execute_download(
                 info_dict = ydl.extract_info(url, download=True)
                 if info_dict:
                     source_file = Path(ydl.prepare_filename(info_dict))
-                    downloaded_file = resolve_downloaded_file(source_file, fmt)
+                    if config.RESUME_DOWNLOADS:
+                        # Only publish a converted file. A .part or raw stream
+                        # must never be taken for a finished recording.
+                        converted = source_file.with_suffix("." + fmt)
+                        if converted.is_file() and converted.stat().st_size:
+                            target_file.parent.mkdir(parents=True, exist_ok=True)
+                            converted.replace(target_file)
+                            downloaded_file = target_file
+                        else:
+                            last_error = "Converted file missing"
+                    else:
+                        downloaded_file = resolve_downloaded_file(source_file, fmt)
 
             if downloaded_file and downloaded_file.exists():
                 break

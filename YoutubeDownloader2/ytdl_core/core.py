@@ -33,6 +33,7 @@ from .decision_questions import (
     provenance_signal,
 )
 from .downloader import download_partial, execute_download
+from .transfer import CAUSES, TransferControl, classify
 from .events import DownloaderEvents
 from .fingerprint import (
     AcoustIDCircuitBreaker,
@@ -165,6 +166,8 @@ class _SongJob:
     url: str = ""
     dur_s: int = 0
     dl_file: Optional[Path] = None
+    retry_url: str = ""
+    waiting_retry: bool = False
 
     def __post_init__(self) -> None:
         self.result = DownloadResult(artist=self.artist, song=self.song)
@@ -352,6 +355,7 @@ class MusicDownloader:
         self._state_writer: Optional[CoalescingStateWriter] = None
         # Items each pipeline stage carried, reported at the end of a batch.
         self._pipeline_stats: dict[str, int] = {}
+        self._transfers: Optional[TransferControl] = None
         from .reuse import SessionMemo
 
         self._queries = SessionMemo(capacity=96, ttl=300)
@@ -564,7 +568,9 @@ class MusicDownloader:
             return False
         finally:
             job.queued_at = time.monotonic()
-            job.result.stage_ms[stage] = round((job.queued_at - start) * 1000, 2)
+            job.result.stage_ms[stage] = round(
+                job.result.stage_ms.get(stage, 0) + (job.queued_at - start) * 1000, 2
+            )
 
     def _usage(self):
         stats = {"query_" + k: v for k, v in self._queries.stats().items()}
@@ -651,8 +657,21 @@ class MusicDownloader:
             flush_batch=self.config.STATE_FLUSH_BATCH,
         ).start()
         self._state_writer = writer
+        # The background snapshot and in-session manual choices share the
+        # same lock as normal results, including reads by the search stage.
+        for job in jobs:
+            job.state_lock = writer.lock
+        sequential = not self.config.PIPELINE_ENABLED or len(jobs) <= 1
+        width = 1 if sequential else dict(self._pipeline_specs())["download"]
+        transfers = TransferControl(width, self.config, self.events)
+        self._transfers = transfers
+        live = getattr(self.events, "live_choices", None)
+        if live is not None:
+            live.bind(writer, transfers, stop)
 
         def _publish(job: _SongJob) -> None:
+            if job.waiting_retry:
+                return
             with results_lock:
                 all_results.append(job.result)
                 slots[job.key] = job.result
@@ -662,6 +681,7 @@ class MusicDownloader:
 
         def _on_stage_error(job: "_SongJob", error: BaseException) -> None:
             if isinstance(job, _SongJob):
+                job.waiting_retry = False
                 job.result.status = "failed"
                 job.result.reason = f"{type(error).__name__}: {error}"
                 _publish(job)
@@ -669,33 +689,25 @@ class MusicDownloader:
                 self.events.on_warn(f"Pipeline stage error: {type(error).__name__}: {error}")
 
         try:
-            if not self.config.PIPELINE_ENABLED or len(jobs) <= 1:
+            if sequential:
                 # A one-song batch gains nothing from a pipeline, and running it
                 # sequentially keeps interrupt handling and ordering trivial.
-                for job in jobs:
-                    if stop.is_set():
-                        break
-                    try:
-                        if admit and not admit(job.artist, job.song):
+                for stages in (("search", "verify", "download", "post"), ("download", "post")):
+                    for job in jobs:
+                        if stop.is_set():
                             break
-                        job.result = self._process_song(
-                            job.artist,
-                            job.song,
-                            job.output_dir,
-                            job.fmt,
-                            job.quality,
-                            job.skip_existing,
-                            job.state,
-                            job.state_lock,
-                            job.stop_event,
-                            job.seen,
-                            job.seen_lock,
-                            job.artist_counts,
-                        )
-                    except Exception as error:  # noqa: BLE001 - reported per song
-                        job.result.status = "failed"
-                        job.result.reason = f"{type(error).__name__}: {error}"
-                    _publish(job)
+                        if stages[0] == "download" and not job.waiting_retry:
+                            continue
+                        try:
+                            if admit and not admit(job.artist, job.song):
+                                break
+                            for stage in stages:
+                                if not self._run_stage(job, stage):
+                                    break
+                        except Exception as error:
+                            _on_stage_error(job, error)
+                        else:
+                            _publish(job)
             else:
                 self._search_executor = concurrent.futures.ThreadPoolExecutor(
                     max_workers=max(1, self.config.SEARCH_WORKERS or self.workers),
@@ -717,7 +729,8 @@ class MusicDownloader:
 
                 def _make_stage(name: str):
                     def _run(job: _SongJob):
-                        if name == "search" and admit and not admit(job.artist, job.song):
+                        entering = name == "search" or (name == "download" and job.waiting_retry)
+                        if entering and admit and not admit(job.artist, job.song):
                             return None
                         if admission is None:
                             proceed = self._run_stage(job, name)
@@ -758,10 +771,29 @@ class MusicDownloader:
                 )
                 pipeline.run(jobs)
                 self._pipeline_stats = pipeline.stage_stats()
+                # Keep the selected URL and the existing job. Do not run search,
+                # inference or publication twice, or requeue into a full pipeline.
+                pending = [job for job in jobs if job.waiting_retry]
+                if pending and not stop.is_set():
+                    second = StagePipeline[_SongJob](
+                        [
+                            (name, _make_stage(name), n)
+                            for name, n in specs
+                            if name in ("download", "finalize")
+                        ],
+                        queue_depth=self.config.PIPELINE_QUEUE_DEPTH,
+                        on_error=_on_stage_error,
+                        stop_event=stop,
+                    )
+                    second.run(pending)
+                    for name, count in second.stage_stats().items():
+                        self._pipeline_stats[name] += count
         except KeyboardInterrupt:
             stop.set()
             self.events.on_interrupted(len(all_results), len(pairs), time.monotonic() - start)
         finally:
+            if live is not None:
+                slots.update(live.close())
             # Flush synchronously before anything else: the caller reads this file
             # as soon as download_batch returns.
             if admission:
@@ -770,15 +802,23 @@ class MusicDownloader:
             writer.close()
             self._report_decision_telemetry(writer)
             self._state_writer = None
+            self._transfers = None
             self._close_executors()
 
         elapsed = time.monotonic() - start
         # Deterministic order, regardless of which stage happened to finish first.
         ordered = [slots[job.key] for job in jobs if job.key in slots]
+        if transfers.stats:
+            self.events.on_info(
+                f"Red · {transfers.stats['network_attempts']} intentos · "
+                f"{transfers.stats['network_recovered_early']} recuperados al reintentar · "
+                f"{transfers.stats['network_recovered_late']} recuperados al final"
+            )
         if ordered and self.config.PERFORMANCE_HISTORY:
             try:
                 usage = {k: v - previous_usage.get(k, 0) for k, v in self._usage().items()}
                 usage["cached_pools"] = sum(bool(r.selection_trace.get("cached")) for r in ordered)
+                usage.update(transfers.stats)
                 summary = performance.summarize(
                     ordered, elapsed, self.decision_provider, admission, usage
                 )
@@ -1089,7 +1129,9 @@ class MusicDownloader:
             writer.close()
             self._state_writer = None
 
-    def download_selected(self, artist, song, entry, output_dir, fmt="mp3", quality="192"):
+    def download_selected(
+        self, artist, song, entry, output_dir, fmt="mp3", quality="192", *, transfers=None
+    ):
         """Verify and fetch exactly one explicit choice into a private staging directory."""
         folder = Path(output_dir)
         if any(folder.iterdir()):
@@ -1116,12 +1158,14 @@ class MusicDownloader:
         job.result.initial_candidate_id = media_id(entry)
         job.result.selection_method = "manual"
         job.result.candidates_ranked = 1
+        self._transfers = transfers
         try:
             for stage in ("verify", "download", "post"):
                 if not self._run_stage(job, stage):
                     break
             return job.result
         finally:
+            self._transfers = None
             self._close_executors()
 
     def _process_song(
@@ -1357,6 +1401,7 @@ class MusicDownloader:
     def _stage_fetch(self, job: _SongJob) -> bool:
         """Download, falling through to the next candidate on failure."""
         result = job.result
+        job.waiting_retry = False
         (job.output_dir / job.safe_a).mkdir(parents=True, exist_ok=True)
 
         dl_file, err, used = self._download_with_fallback(
@@ -1373,6 +1418,7 @@ class MusicDownloader:
             job.url,
             job.dur_s,
             result,
+            job=job,
         )
 
         if used is not None:
@@ -1385,6 +1431,9 @@ class MusicDownloader:
 
         job.dl_file = dl_file
         if dl_file is None:
+            if job.waiting_retry:
+                self.events.on_deferred(job.artist, job.song, CAUSES[classify(err)])
+                return False
             self.events.on_download_failed(job.artist, job.song, err)
             result.reason = err
             self._save_result(
@@ -1513,6 +1562,7 @@ class MusicDownloader:
         url,
         dur_s,
         result,
+        job=None,
     ):
         """
         Download the winning candidate, falling through to the next one on failure.
@@ -1539,6 +1589,8 @@ class MusicDownloader:
                 continue
             entry_url = entry.get("webpage_url") or entry.get("url") or (url if index == 0 else "")
             if not entry_url or entry_url in tried:
+                continue
+            if job and job.retry_url and entry_url != job.retry_url:
                 continue
             if index > 0 and not self._accepts_alternate(entry):
                 continue
@@ -1588,23 +1640,27 @@ class MusicDownloader:
                 if index == 0:
                     result.audio_evidence = evidence
             self.events.on_download_start(artist, song, entry_url)
-            dl_file, err = execute_download(
-                entry_url,
-                output_dir,
-                fmt,
-                quality,
-                artist,
-                song,
-                self.events,
-                self.config,
-                stop_event,
-                state,
-                state_lock,
-                self.cookies_browser,
-                self.cookies_file,
-                self.proxy,
-                getattr(result, "stage_ms", None),
+            request = (entry_url, output_dir, fmt, quality, artist, song)
+            context = (
+                stop_event, state, state_lock, self.cookies_browser, self.cookies_file,
+                self.proxy, getattr(result, "stage_ms", None),
             )
+            if self._transfers and job:
+                dl_file, err = self._transfers.run(
+                    execute_download, *request, *context, deferred=bool(job.retry_url),
+                    manual=result.selection_method == "manual",
+                )
+                if not dl_file and self._transfers.can_defer(err):
+                    if (
+                        result.selection_method != "manual"
+                        and not job.retry_url
+                        and not stop_event.is_set()
+                    ):
+                        job.retry_url = entry_url
+                        job.waiting_retry = True
+                    return None, err, None
+            else:
+                dl_file, err = execute_download(*request, self.events, self.config, *context)
             if dl_file is not None:
                 if fingerprint is not None:
                     (
@@ -1827,6 +1883,11 @@ class MusicDownloader:
                     )
                     if notice:
                         self.events.on_warn(notice)
+                except Exception:
+                    # A provider crash must not hide the candidates that
+                    # retrieval already found from the person using the panel.
+                    self.events.on_candidates_scored(artist, song, ranked)
+                    raise
 
                 result.stage_ms["inference"] = round((time.monotonic() - started) * 1000, 2)
                 if decision_ranked:

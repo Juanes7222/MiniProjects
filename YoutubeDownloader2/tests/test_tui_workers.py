@@ -101,6 +101,17 @@ def test_monitor_live_filters_selection_and_resize(tmp_path, count):
     def producer(*args, **kwargs):
         sink.on_session_start(count)
         sink.on_worker_pools(CAPS, count)
+        sink.on_network(
+            dict(
+                source="YouTube",
+                action="reduce",
+                active=4,
+                limit=4,
+                maximum=8,
+                until=0.0,
+                counts={"ok": 5, "connection_reset": 2},
+            )
+        )
         for pair in pairs:
             sink.admit_song(*pair)
             sink.on_worker_stage(*pair, "download")
@@ -116,6 +127,8 @@ def test_monitor_live_filters_selection_and_resize(tmp_path, count):
                 await pilot.pause(0.25)
                 assert sum(app.speed.values()) == 4 * 2**20
                 assert "4/4" in app.panel.content.plain
+                assert "límite 4/8" in app.panel.content.plain
+                assert "cortes 2" in app.panel.content.plain
                 await pilot.press("w", "down")
                 assert len(app.keys) == 4 and app.selected() == OTHER
                 assert "1.0 / 2.0 MiB" in app.content.content.plain
@@ -139,6 +152,7 @@ def test_monitor_live_filters_selection_and_resize(tmp_path, count):
                 await pilot.resize_terminal(80, 24)
                 await pilot.pause(0.15)
                 assert app.panel.size.height == 2 and not app.inspector.display
+                assert "Red 4/8" in app.panel.content.plain
                 await pilot.press("w")
                 assert len(app.keys) == 3
                 app.work.jobs[PAIR].changed = time.monotonic() - 35

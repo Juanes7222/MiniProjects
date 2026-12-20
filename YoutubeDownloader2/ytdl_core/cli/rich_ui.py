@@ -434,6 +434,32 @@ class RichEvents(DownloaderEvents):
             if task_id is not None:
                 self._progress.update(task_id, completed=percent)
 
+    def on_deferred(self, artist: str, song: str, cause: str) -> None:
+        from rich.markup import escape
+
+        self._remove_task(artist, song)
+        self._print(f"[yellow]Para el final · {escape(song)} · {cause}[/yellow]")
+
+    def on_partial_resume(self, artist: str, song: str, offset: int) -> None:
+        from rich.markup import escape
+
+        self._print(f"Reanudando {escape(song)} desde {offset / 2**20:.2f} MiB")
+
+    def on_network(self, update: dict) -> None:
+        from rich.markup import escape
+
+        label = {
+            "reduce": "Límite reducido",
+            "increase": "Límite ampliado",
+            "pause": "Fuente en pausa",
+            "probe": "Probando la conexión",
+            "reopen": "Conexión restablecida",
+        }.get(update["action"])
+        if label:
+            self._print(
+                f"{escape(update['source'])} · {label} · {update['limit']}/{update['maximum']}"
+            )
+
     def on_download_retry(
         self,
         artist: str,

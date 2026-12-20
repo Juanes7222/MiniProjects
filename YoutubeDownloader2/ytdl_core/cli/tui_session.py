@@ -72,6 +72,9 @@ def run_batch(args, config, dl, events, songs, retry=False):
                 if missing:
                     write_json_atomic(args.output / "missing_songs.json", missing)
         else:
+            from .live_choices import LiveChoices
+
+            events.live_choices = LiveChoices(args, config, events)
             results = dl.download_batch(
                 songs,
                 output_dir=args.output,
@@ -87,7 +90,21 @@ def run_batch(args, config, dl, events, songs, retry=False):
                     for r in results:
                         events.annotations[(r.artist, r.song)] = r.to_dict()
                     update_json_file(args.file, list(events.annotations.values()))
-            report_unverified(Console(quiet=True), results, args.output)
+            # A choice from History may resolve a failure outside the resumed
+            # input. Include it in library reports, never in the input file.
+            reported = {"::".join((r.artist, r.song)) for r in results}
+            results = [
+                *results,
+                *(
+                    result
+                    for key, result in events.live_choices.completed.items()
+                    if key not in reported
+                ),
+            ]
+            if any(r.status == "verified" and r.selection_method == "manual" for r in results):
+                _regenerate_not_verified(args.output, {}, config.STATE_FILE)
+            else:
+                report_unverified(Console(quiet=True), results, args.output)
             stats = record_retry_queue(args.output, results)
             if stats.get("warning"):
                 events.on_warn(stats["warning"])

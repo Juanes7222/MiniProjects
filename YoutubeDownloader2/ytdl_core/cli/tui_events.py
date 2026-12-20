@@ -13,6 +13,7 @@ from ..learned import selection_snapshot
 from ..adaptive import rejection
 from ..matching import media_id
 from ..result import DownloadResult
+from ..transfer import CAUSES, classify
 
 Pair = tuple[str, str]
 _ANSI = re.compile(r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]")
@@ -29,15 +30,30 @@ def failure_code(row):
     if row.get("status") != "failed":
         return None
     reason = plain(row.get("reason") or "").lower()
+    if reason.startswith("no valid result"):
+        return "no_results"
     if "evaluation failed:" in reason:
         return "model_error"
     if "no valid heuristic candidate" in reason or "no compatible recording" in reason:
         return "no_match"
     if "drm protected" in reason:
         return "drm"
-    code = _HTTP_STATUS.search(reason)
-    if code and code[1] == "403":
-        return "http_403"
+    code = classify(reason)
+    return code if code in CAUSES else None
+
+
+def public_track(row):
+    """Store only the two public slugs, never a signed media URL."""
+    source = row.get("_source") or row.get("source")
+    pattern = {
+        "bandcamp": r"https://([a-z0-9-]+)\.bandcamp\.com/track/([a-z0-9_-]+)/?",
+        "soundcloud": r"https://(?:www\.)?soundcloud\.com/([a-z0-9_-]+)/([a-z0-9_-]+)/?",
+    }.get(source)
+    if pattern:
+        for key in ("webpage_url", "url"):
+            page = str(row.get(key) or "").split("?", 1)[0]
+            if match := re.fullmatch(pattern, page, re.I | re.ASCII):
+                return "/".join(match.groups())
     return None
 
 
@@ -48,13 +64,23 @@ def snapshot(ranked):
             title=row.get("title"),
             training=selection_snapshot(row),
             channel=row.get("channel") or row.get("uploader"),
-            source=row.get("_source"),
+            source=row.get("_source") or row.get("source"),
+            public_track=public_track(row),
             album=row.get("album"),
             artist=row.get("artist")
             or ", ".join(
                 str(a.get("name") if isinstance(a, dict) else a) for a in (row.get("artists") or [])
             ),
             channel_id=row.get("channel_id"),
+            artist_ids=row.get("artist_ids"),
+            artists=[
+                artist.get("name") if isinstance(artist, dict) else artist
+                for artist in row.get("artists") or []
+            ],
+            recording_id=row.get("recording_id"),
+            album_id=row.get("album_id"),
+            conflict_with=row.get("_conflict_with"),
+            risk_before_release=row.get("_risk_before_release"),
             language=row.get("language"),
             year=row.get("year"),
             edition_risk=row.get("_edition_risk"),
@@ -83,6 +109,7 @@ def snapshot(ranked):
 
 class TerminalEvents(DownloaderEvents):
     def __init__(self):
+        self.live_choices = None
         self.messages: SimpleQueue[tuple[str, Pair | None, Any]] = SimpleQueue()
         self._progress: dict[Pair, list] = {}
         self._lock = threading.Lock()
@@ -148,6 +175,18 @@ class TerminalEvents(DownloaderEvents):
     def on_download_start(self, artist, song, url):
         self.stage(artist, song, "Descargando")
 
+    def on_network(self, update):
+        self.messages.put(("network", None, update))
+
+    def on_network_wait(self, artist, song, source):
+        self.emit("net_wait", artist, song, source)
+
+    def on_deferred(self, artist, song, cause):
+        self.emit("deferred", artist, song, cause)
+
+    def on_partial_resume(self, artist, song, offset):
+        self.emit("resumed", artist, song, offset)
+
     def on_download_progress(self, artist, song, percent, speed_bps, downloaded_bytes, total_bytes):
         key = (artist, song)
         sample = (time.monotonic(), percent or 0, speed_bps or 0, downloaded_bytes, total_bytes)
@@ -176,13 +215,7 @@ class TerminalEvents(DownloaderEvents):
         # Keep raw exceptions (which can contain signed URLs) out of the UI.
         code = _HTTP_STATUS.search(plain(error))
         reason = code[1] if code else ""
-        cause = (
-            "HTTP " + reason
-            if reason
-            else "Tiempo agotado"
-            if "timed out" in str(error).lower()
-            else "Error de descarga"
-        )
+        cause = "HTTP " + reason if reason else CAUSES.get(classify(error), "Error de descarga")
         self.emit("retry", artist, song, (attempt, max_attempts, cause, wait_seconds))
 
     def on_post_check_summary(
@@ -204,7 +237,10 @@ class TerminalEvents(DownloaderEvents):
         with self._lock:
             self.published.add(key)
             self._progress.pop(key, None)
-        self.messages.put(("result", key, (time.monotonic(), result.to_dict())))
+        data = result.to_dict()
+        if result.selection_method == "manual" and result.status == "verified":
+            data["human_verified"] = True
+        self.messages.put(("result", key, (time.monotonic(), data)))
 
     def on_session_complete(self, results, elapsed):
         # Verification returns cached hits without a per-item callback.

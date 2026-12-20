@@ -15,5 +15,6 @@ artist-index.local.json
 .ytdl-terminal.json
 .ytdl-backups/
 .ytdl-stage-*/
+.ytdl-parts/
 selection_audit.json
 .ytdl-performance.sqlite3*
