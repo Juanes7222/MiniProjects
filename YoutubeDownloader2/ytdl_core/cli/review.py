@@ -233,7 +233,12 @@ def _save_feedback(config, cand, accepted):
     }
     record.setdefault("history", []).append(event)
     write_json_atomic(path, rules)
+    from ..playlist import merge_recordings, saved_recording
+
+    fields = saved_recording(config.SELECTION_RULES, cand["artist"], cand["song"])
     config.SELECTION_RULES[normalized] = record
+    if fields:
+        merge_recordings(config.SELECTION_RULES, {(cand["artist"], cand["song"]): fields})
     log = config.DECISION_CALIBRATION_LOG
     if log:
         try:

@@ -104,6 +104,29 @@ def rule_key(artist, song):
     return f"{norm(artist)}::{norm(song)}"
 
 
+def _edition_text(value):
+    text = norm(value)
+    text = re.sub(r"\b(?:en vivo|en directo)\b", "live", text)
+    return re.sub(r"\b(?:unplugged|acustica)\b", "acustico", text)
+
+
+def playlist_release_conflict(row, rule):
+    """Check explicit constraints against a candidate or a saved download."""
+    if rule.get("youtube_id"):
+        if platform(row) != "youtube" or media_id(row) != rule["youtube_id"]:
+            return "wrong_id"
+        return None
+    if rule.get("album") and norm(row.get("album") or "") != norm(rule["album"]):
+        return "unconfirmed_album"
+    if rule.get("edition"):
+        wanted = f" {_edition_text(rule['edition'])} "
+        if not any(wanted in f" {_edition_text(value)} " for value in (
+            row.get("matched_title") or row.get("title") or "", row.get("album") or ""
+        )):
+            return "requested_version_absent"
+    return None
+
+
 def load_rules(path: Path) -> dict:
     rules = {}
     for key, record in json.loads(path.read_text(encoding="utf-8-sig")).items():
@@ -299,6 +322,9 @@ def evidence(row, artist, song, weights, rule):
     if key in rule.get("reject", []):
         row["_confirmed"] = False
         return "user_rejected"
+    if rule.get("_playlist_recording") and (reason := playlist_release_conflict(row, rule)):
+        row["_confirmed"] = False
+        return reason
     if rule.get("youtube_id"):
         if platform(row) != "youtube" or media_id(row) != rule["youtube_id"]:
             row["_confirmed"] = False

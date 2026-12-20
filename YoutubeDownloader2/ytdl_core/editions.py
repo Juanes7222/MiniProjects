@@ -34,7 +34,7 @@ def edition_conflict(row, song, rule):
     album = row.get("album") or ""
     tags = edition_tags(suffix, album)
     row["_edition_tags"] = tags
-    wanted = set(edition_tags(song, rule.get("album")))
+    wanted = set(edition_tags(song, f"{rule.get('album', '')} {rule.get('edition', '')}"))
     if row.get("_confirmed"):
         return None
     # An album named 'Live' or 'Acústico' can itself be the first recording.

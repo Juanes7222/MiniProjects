@@ -285,7 +285,8 @@ class Dashboard(App[None]):
             if self.mode == "Descarga":
                 try:
                     self.history.begin(
-                        self.queue, self.args.format, getattr(self.args, "resume_session", None)
+                        self.queue, self.args.format, getattr(self.args, "resume_session", None),
+                        rules=self.config.SELECTION_RULES,
                     )
                 except ValueError as exc:
                     self.failure = str(exc)

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .json_io import write_json_atomic
+from .playlist import recording_fields, saved_recording
 from .result import DownloadResult
 
 RETRY_QUEUE_FILENAME = "retry_queue.json"
@@ -20,7 +21,9 @@ def queue_path(output_dir: Path) -> Path:
     return Path(output_dir) / RETRY_QUEUE_FILENAME
 
 
-def read_retry_queue(output_dir: Path) -> tuple[dict[str, list[str]], str | None]:
+def read_retry_queue(
+    output_dir: Path, *, recordings: dict[tuple[str, str], dict[str, str]] | None = None
+) -> tuple[dict[str, list[str]], str | None]:
     path = queue_path(output_dir)
     try:
         with path.open("r", encoding="utf-8") as file:
@@ -40,6 +43,11 @@ def read_retry_queue(output_dir: Path) -> tuple[dict[str, list[str]], str | None
         songs.setdefault(item["artist"], [])
         if item["song"] not in songs[item["artist"]]:
             songs[item["artist"]].append(item["song"])
+        if recordings is not None and "recording" in item:
+            try:
+                recordings[item["artist"], item["song"]] = recording_fields(item["recording"])
+            except (TypeError, ValueError) as exc:
+                raise RetryQueueError(f"Grabación inválida en la cola · {item['song']}") from exc
     return songs, None
 
 
@@ -75,6 +83,8 @@ def load_retry_details(output_dir: Path) -> list[dict[str, Any]]:
 def record_retry_queue(
     output_dir: Path,
     results: list[DownloadResult],
+    *,
+    rules: dict | None = None,
 ) -> dict[str, int | str]:
     path = queue_path(output_dir)
     document, warning = _read_document(path)
@@ -102,6 +112,9 @@ def record_retry_queue(
                 "attempts": attempts,
                 "last_attempt": datetime.now(timezone.utc).isoformat(),
             }
+            fields = saved_recording(rules or {}, result.artist, result.song)
+            if fields or "recording" in existing:
+                item["recording"] = fields or existing["recording"]
             if matching_index is None:
                 items.append(item)
                 added += 1
@@ -176,6 +189,7 @@ def _normalized_items(document: dict[str, Any]) -> list[dict[str, Any]]:
                 "reason": str(raw_item.get("reason") or "Unknown error"),
                 "attempts": attempts,
                 "last_attempt": str(raw_item.get("last_attempt") or ""),
+                **({"recording": raw_item["recording"]} if "recording" in raw_item else {}),
             }
         )
     return items

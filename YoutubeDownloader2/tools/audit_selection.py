@@ -16,6 +16,7 @@ from rapidfuzz import fuzz
 
 from ytdl_core import decision_questions as dq
 from ytdl_core import search
+from ytdl_core.cli.inputs import songs_from_json
 from ytdl_core.config import Config
 from ytdl_core.jev import JevClassifier
 from ytdl_core.recording import PERFORMER, questions_for
@@ -30,7 +31,7 @@ CFG = Config()
 def catalog() -> dict[str, list[str]]:
     groups: dict[str, dict[str, str]] = defaultdict(dict)
     for filename in FILES:
-        data = json.loads((ROOT / filename).read_text(encoding="utf-8-sig"))
+        data = songs_from_json(ROOT / filename)
         for artist, titles in data.items():
             for title in titles:
                 key = normalize_title(title)

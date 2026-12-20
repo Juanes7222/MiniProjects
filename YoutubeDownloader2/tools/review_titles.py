@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ytmusicapi import YTMusic
 
+from ytdl_core.cli.inputs import songs_from_json
 from ytdl_core.config import Config
 from ytdl_core.discography import artist_catalog, find_tracks
 from ytdl_core.matching import norm
@@ -79,8 +80,8 @@ def main():
     parser.add_argument("--playlist", type=Path, default=Path("song.json"))
     parser.add_argument("--hint", action="append", default=[], help="Extra genre or context query")
     args = parser.parse_args()
-    requests = json.loads(args.pending.read_text(encoding="utf-8-sig"))
-    playlist = json.loads(args.playlist.read_text(encoding="utf-8-sig"))
+    requests = songs_from_json(args.pending)
+    playlist = songs_from_json(args.playlist)
     api = YTMusic()
     cfg = Config()
     results = [

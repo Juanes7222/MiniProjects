@@ -51,6 +51,30 @@ lugar, añade `--output "ruta"` en cada ejecución.
 | Descargar una URL en modo lineal | `ytdl url "URL" --limit 1` |
 | Verificar y volver a descargar archivos dañados o ausentes | `ytdl repair song.json` |
 
+### Elegir una grabación en la lista
+
+Cada artista admite títulos de texto y objetos con un campo `title`. Los otros campos son opcionales.
+
+```json
+{
+  "Marcos Witt": [
+    "Tu Fidelidad",
+    {
+      "title": "De Gloria En Gloria",
+      "album": "Tú y Yo (En Vivo)",
+      "edition": "En vivo en español",
+      "youtube_id": "E_ryat31qT8"
+    }
+  ]
+}
+```
+
+- `album` exige que coincida el nombre del álbum en los metadatos, con tolerancia a mayúsculas y tildes.
+- `edition` exige que la descripción de la edición figure en el título o en el álbum. Por ejemplo, `"En vivo"` admite también `"Live"`.
+- `youtube_id` fija el vídeo de 11 caracteres. Cuando está presente, el álbum y la edición documentan ese vídeo. Si está rechazado, no se puede consultar o falla la descarga, no hay sustitución automática por otro vídeo. Los límites de duración indicados en el comando se siguen aplicando.
+
+Los criterios de la lista prevalecen sobre las preferencias previas. Los rechazos guardados siguen vigentes. `--skip-existing` comprueba los datos registrados antes de omitir una pista con criterios de grabación. Estos campos se guardan también al reanudar un lote o reintentar un fallo y se conservan con `--update-json`.
+
 **Reparar puede eliminar archivos que fallen la verificación.** Para ver primero
 el diagnóstico, usa `verify`. La opción `--update-json` reemplaza el archivo de
 entrada con estados por canción. Para obtener informes separados, usa `--report`.

@@ -46,7 +46,14 @@ from .fingerprint import (
 from .decider import DeciderClassifier
 from .jev import JevClassifier, JevEvaluationError
 from .kev import KevClassifier
-from .matching import compatible_title, credit_match, media_id, platform, rule_key
+from .matching import (
+    compatible_title,
+    credit_match,
+    media_id,
+    platform,
+    playlist_release_conflict,
+    rule_key,
+)
 from .metadata import CatalogContext, fetch_itunes_reference, fetch_musicbrainz
 from .pipeline import StagePipeline
 from .post_checks import check_duration, check_silence, embed_and_verify
@@ -1230,7 +1237,18 @@ class MusicDownloader:
         )
         with job.state_lock:
             existing = job.state.get("downloads", {}).get(job.key)
-        if job.skip_existing and has_local_file(existing):
+        rule = self.config.SELECTION_RULES.get(rule_key(artist, song), {})
+        if (
+            job.skip_existing
+            and has_local_file(existing)
+            and (
+                not rule.get("_playlist_recording")
+                or (
+                    not playlist_release_conflict(existing, rule)
+                    and f"{platform(existing)}:{media_id(existing)}" not in rule.get("reject", [])
+                )
+            )
+        ):
             md5s = existing.get("md5")
             if expected.exists():
                 if md5s:
@@ -1288,6 +1306,7 @@ class MusicDownloader:
         result.initial_candidate_id = result.final_candidate_id = media_id(best)
         result.url = job.url
         result.matched_title = best.get("title") or ""
+        result.album = best.get("album")
         result.fuzzy_score = int(
             fuzz.token_sort_ratio(f"{artist} {song}".lower(), (best.get("title") or "").lower())
         )
@@ -1823,8 +1842,8 @@ class MusicDownloader:
                 self.config,
                 None,
                 None,
-                self.min_duration,
-                self.max_duration,
+                self.min_duration if self.min_duration_explicit else None,
+                self.max_duration if self.max_duration_explicit else None,
                 self.score_threshold,
                 self.channel_trust if self.channel_search else None,
             )
@@ -1841,7 +1860,9 @@ class MusicDownloader:
             if not ranked:
                 self.events.on_search_failed(artist, song, self.sources)
             elif found and found.get("_confirmed"):
-                result.selection_method = "user-confirmed"
+                result.selection_method = (
+                    "playlist-id" if rule.get("_playlist_recording") else "user-confirmed"
+                )
                 self.events.on_candidates_scored(artist, song, ranked)
             elif self.decision_classifier is not None:
                 inference_start = getattr(self.events, "on_inference_start", None)
@@ -1983,6 +2004,8 @@ class MusicDownloader:
                 result.decision_needs_review = True
                 self.events.on_search_failed(artist, song, self.sources)
                 result.reason = "No valid result"
+            if rule.get("_playlist_recording") and not rule.get("youtube_id"):
+                notes.insert(0, "No se confirmó el álbum o la edición solicitados.")
             if notes:
                 result.reason += f" ({notes[0]})"
             self._save_result(
@@ -2190,6 +2213,7 @@ class MusicDownloader:
         result.url = entry.get("webpage_url") or entry.get("url") or result.url
         result.source = entry.get("_source", result.source)
         result.matched_title = entry.get("title") or result.matched_title
+        result.album = entry.get("album")
         result.duration_seconds = int(entry.get("duration") or 0)
         result.heuristic_score = int(
             entry.get("_heuristic_score", entry.get("_composite_score", 0))
@@ -2621,7 +2645,7 @@ class MusicDownloader:
         result.file_size_bytes = downloaded_file.stat().st_size
         result.md5 = md5
         result.musicbrainz_enriched = bool(musicbrainz_data)
-        result.album = musicbrainz_data.get("album") if musicbrainz_data else None
+        result.album = result.album or (musicbrainz_data or {}).get("album")
         result.year = musicbrainz_data.get("year") if musicbrainz_data else None
         result.genre = musicbrainz_data.get("genre") if musicbrainz_data else None
         result.silence_ratio = silence_ratio

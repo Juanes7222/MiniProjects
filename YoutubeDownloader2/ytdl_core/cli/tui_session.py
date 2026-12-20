@@ -18,6 +18,7 @@ from ..editions import unresolved
 from ..json_io import write_json_atomic
 from ..library_audit import audit_entries
 from ..matching import media_id, platform
+from ..playlist import playlist_entry, saved_recording
 from ..reports import export_report, update_json_file
 from ..retry_queue import record_retry_queue
 from ..state import load_state
@@ -65,10 +66,12 @@ def run_batch(args, config, dl, events, songs, retry=False):
             if not events.stopped.is_set():
                 if args.report:
                     export_report([r.to_dict() for r in results], args.output, args.report)
-                missing: dict[str, list[str]] = {}
+                missing: dict[str, list[str | dict]] = {}
                 for r in results:
                     if r.status not in ("downloaded", "verified"):
-                        missing.setdefault(r.artist, []).append(r.song)
+                        missing.setdefault(r.artist, []).append(
+                            playlist_entry(config.SELECTION_RULES, r.artist, r.song)
+                        )
                 if missing:
                     write_json_atomic(args.output / "missing_songs.json", missing)
         else:
@@ -105,7 +108,7 @@ def run_batch(args, config, dl, events, songs, retry=False):
                 _regenerate_not_verified(args.output, {}, config.STATE_FILE)
             else:
                 report_unverified(Console(quiet=True), results, args.output)
-            stats = record_retry_queue(args.output, results)
+            stats = record_retry_queue(args.output, results, rules=config.SELECTION_RULES)
             if stats.get("warning"):
                 events.on_warn(stats["warning"])
     except Exception as exc:
@@ -181,10 +184,16 @@ class History:
                 id INTEGER PRIMARY KEY, created INTEGER, artist TEXT, song TEXT,
                 mode TEXT, status TEXT, detail TEXT)""")
             self.db.executescript("""
+                PRAGMA foreign_keys = ON;
                 CREATE TABLE IF NOT EXISTS preferences (name TEXT PRIMARY KEY, value TEXT);
                 CREATE TABLE IF NOT EXISTS remaining (
                     batch TEXT, artist TEXT, song TEXT, pid INTEGER, fmt TEXT,
                     PRIMARY KEY(batch,artist,song));
+                CREATE TABLE IF NOT EXISTS remaining_recordings (
+                    batch TEXT, artist TEXT, song TEXT, fields TEXT NOT NULL,
+                    PRIMARY KEY(batch,artist,song),
+                    FOREIGN KEY(batch,artist,song) REFERENCES remaining(batch,artist,song)
+                        ON DELETE CASCADE);
                 CREATE INDEX IF NOT EXISTS by_song ON attempts(artist,song,id);
             """)
         except (OSError, sqlite3.Error) as e:
@@ -221,7 +230,7 @@ class History:
                 self.disable(error)
         return None
 
-    def begin(self, pairs, fmt, resume=None):
+    def begin(self, pairs, fmt, resume=None, rules=None):
         if not self.db:
             if resume:
                 raise ValueError("Historial inaccesible")
@@ -242,6 +251,14 @@ class History:
                         "INSERT INTO remaining VALUES(?,?,?,?,?)",
                         ((token, a, s, os.getpid(), fmt) for a, s in pairs),
                     )
+                    self.db.executemany(
+                        "INSERT INTO remaining_recordings VALUES(?,?,?,?)",
+                        (
+                            (token, artist, song, json.dumps(fields))
+                            for artist, song in pairs
+                            if (fields := saved_recording(rules or {}, artist, song))
+                        ),
+                    )
             self.batch = token
         except sqlite3.Error as error:
             self.disable(error)
@@ -257,11 +274,15 @@ class History:
             ):
                 if pid and psutil.pid_exists(pid):
                     continue
-                items: dict[str, list[str]] = {}
-                for artist, song in self.db.execute(
-                    "SELECT artist,song FROM remaining WHERE batch=? ORDER BY rowid", (batch,)
+                items: dict[str, list[str | dict]] = {}
+                for artist, song, fields in self.db.execute(
+                    """SELECT r.artist, r.song, m.fields FROM remaining r
+                       LEFT JOIN remaining_recordings m USING (batch, artist, song)
+                       WHERE r.batch=? ORDER BY r.rowid""", (batch,)
                 ):
-                    items.setdefault(artist, []).append(song)
+                    items.setdefault(artist, []).append(
+                        dict(json.loads(fields), title=song) if fields else song
+                    )
                 return (batch, pid), fmt, items
         return None
 

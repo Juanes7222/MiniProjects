@@ -333,10 +333,19 @@ def rank_results(
 
     Returns a list of ``(entry_dict, score, breakdown_dict)`` tuples.
     """
-    min_dur = min_duration if min_duration is not None else config.MIN_DURATION_SECONDS
-    max_dur = max_duration if max_duration is not None else config.MAX_DURATION_SECONDS
-
-    valid = [r for r in results if r.get("duration") and min_dur <= int(r["duration"]) <= max_dur]
+    rule = config.SELECTION_RULES.get(rule_key(artist, song), {})
+    pinned = bool(rule.get("_playlist_recording") and rule.get("youtube_id"))
+    min_dur = min_duration if min_duration is not None else (
+        0 if pinned else config.MIN_DURATION_SECONDS
+    )
+    max_dur = max_duration if max_duration is not None else (
+        0 if pinned else config.MAX_DURATION_SECONDS
+    )
+    valid = [
+        r for r in results
+        if r.get("duration") and min_dur <= int(r["duration"])
+        and (not max_dur or int(r["duration"]) <= max_dur)
+    ]
     if not valid:
         return []
 
@@ -345,9 +354,10 @@ def rank_results(
     key = normalize_title(artist)
     titles = config.ARTIST_INDEX.get(key, {}).get("titles") or config.ARTIST_REPERTOIRE.get(key)
     weights = title_weights(valid, artist, titles)
-    rule = config.SELECTION_RULES.get(rule_key(artist, song), {})
     audited = config.CATALOGUE_REFERENCES.get(rule_key(artist, song))
-    remaster_requested = "remaster" in edition_tags(song, rule.get("album"))
+    remaster_requested = "remaster" in edition_tags(
+        song, f"{rule.get('album', '')} {rule.get('edition', '')}"
+    )
     for raw in valid:
         entry = dict(raw)
         entry["_catalogue_reference"] = bool(

@@ -16,6 +16,7 @@ from rich.table import Table
 
 from ..config import Config
 from ..editions import unresolved
+from ..matching import rule_key
 from ..search import search_all_sources, select_best_result
 from ..utils import format_duration
 
@@ -63,6 +64,9 @@ def preview_search(artist: str, song: str, args: Any, config: Config, trace: dic
     )
     if not found and ranked and ranked[0][1] >= threshold and unresolved(ranked[0][0]):
         found = ranked[0][0]
+    rule = config.SELECTION_RULES.get(rule_key(artist, song), {})
+    if not found and rule.get("_playlist_recording") and not rule.get("youtube_id"):
+        notes.insert(0, "No se confirmó el álbum o la edición solicitados.")
     if trace is not None:
         from ..active_review import capture_competition
         from ..adaptive import trace_selection

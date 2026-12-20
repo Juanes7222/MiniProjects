@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import csv
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from .json_io import write_json_atomic
+from .playlist import recording_fields
 
 _CSV_FIELDS = [
     "artist",
@@ -56,11 +58,21 @@ def export_report(
 
 
 def update_json_file(path: Path, results: list[dict[str, Any]]) -> None:
+    prior = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
     annotated: dict[str, dict[str, dict[str, str]]] = {}
+    for artist, items in prior.items():
+        entries = items.items() if isinstance(items, dict) else (
+            (item["title"], item) if isinstance(item, dict) else (item, {}) for item in items
+        )
+        for song, item in entries:
+            entry = {k: item[k] for k in ("status", "file", "reason") if k in item}
+            entry.setdefault("status", "pending")
+            annotated.setdefault(artist, {})[song] = {**recording_fields(item), **entry}
     for result in results:
         artist = result.get("artist", "")
         song = result.get("song", "")
-        entry: dict[str, str] = {"status": result.get("status", "unknown")}
+        fields = recording_fields(annotated.get(artist, {}).get(song, {}))
+        entry = {**fields, "status": result.get("status", "unknown")}
         if result.get("status") in ("downloaded", "verified"):
             entry["file"] = result.get("file_path", "")
         elif result.get("status") == "failed":

@@ -281,13 +281,14 @@ def test_pair_uses_temporary_files_and_valid_ids_even_after_failure():
 
 def test_new_set_is_disjoint_and_not_seeded_with_answers():
     from tools.phase10_results import historical, load_gz
+    from ytdl_core.cli.inputs import songs_from_json
     from ytdl_core.matching import norm
 
     root = Path(__file__).resolve().parents[1]
     audit = root / "auditoria_song"
     new = json.loads(load_gz(audit / "fase10/nuevas.json.gz"))
     old = historical(audit)
-    source = json.loads((root / "song.json").read_text(encoding="utf-8-sig"))
+    source = songs_from_json(root / "song.json")
     previous_titles = {norm(t) for songs in source.values() for t in songs}
     previous_ids = {r["id"] for c in old for r in c["pool"]}
     assert not previous_titles.intersection(norm(c["song"]) for c in new)

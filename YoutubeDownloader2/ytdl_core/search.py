@@ -15,7 +15,9 @@ from rapidfuzz import fuzz
 from .adaptive import plan_queries
 from .cache import caches
 from .config import Config
-from .matching import compatible_title, credit_match, guest, media_id, platform, rule_key
+from .matching import (
+    compatible_title, credit_match, guest, media_id, platform, playlist_release_conflict, rule_key,
+)
 from .ratelimit import limiters
 from .scorer import rank_results, score_youtube_result  # noqa: F401 — re-exported
 from .utils import normalize_title, strip_featuring
@@ -461,6 +463,8 @@ def search_ytmusic_album(artist: str, song: str, album: str, opts: dict) -> list
         return []
 
     target = normalize_title(strip_featuring(song))
+    cfg = opts.get("config")
+    rule = cfg.SELECTION_RULES.get(rule_key(artist, song), {}) if cfg else {}
     best_entry = None
     best_ratio = 0.0
     for album_result in albums or []:
@@ -479,6 +483,10 @@ def search_ytmusic_album(artist: str, song: str, album: str, opts: dict) -> list
         for track in (details or {}).get("tracks") or []:
             title = track.get("title") or ""
             if not title:
+                continue
+            if rule.get("_playlist_recording") and playlist_release_conflict(
+                {"title": title, "album": release}, rule
+            ):
                 continue
             credits = (
                 track.get("artists") or details.get("artists") or album_result.get("artists") or []
@@ -802,6 +810,27 @@ def search_all_sources(
     """
     cfg = config or Config()
     rule = cfg.SELECTION_RULES.get(rule_key(artist, song), {})
+    if rule.get("_playlist_recording") and (pinned_id := rule.get("youtube_id")):
+        notes = opts.get("catalog_notes")
+        if not any(platform({"_source": source}) == "youtube" for source in sources):
+            if notes is not None:
+                notes.append("La grabación especificada requiere una fuente de YouTube.")
+            return []
+        if f"youtube:{pinned_id}" in rule.get("reject", []):
+            if notes is not None:
+                notes.append(f"El vídeo {pinned_id} está rechazado en las reglas de selección.")
+            return []
+        if opts.get("_sources_event"):
+            opts["_sources_event"](["YouTube · ID"])
+        try:
+            entry = _lookup_video(pinned_id, cfg)
+        except Exception:
+            entry = None
+        if not entry or media_id(entry) != pinned_id:
+            if notes is not None:
+                notes.append(f"No se pudo consultar el vídeo especificado ({pinned_id}).")
+            return []
+        return [dict(entry, album=rule.get("album") or entry.get("album"))]
     error = threading.Event()
     opts = {**opts, "_search_error": error, "rrf_k": cfg.SEARCH_RRF_K}
     all_results = []
@@ -877,7 +906,11 @@ def search_all_sources(
             # pool must not be changed by the run that happened to read it.
             return supplement([dict(entry) for entry in hit if isinstance(entry, dict)])
 
-    youtube_queries = build_query_variants(artist, song, "youtube", canonical_song)
+    qualifiers = " ".join(rule[k] for k in ("album", "edition") if rule.get(k))
+    release_query = (
+        [f'{artist} "{song}" {qualifiers}'] if rule.get("_playlist_recording") and qualifiers else []
+    )
+    youtube_queries = build_query_variants(artist, song, "youtube", canonical_song, release_query)
     variant_opts = {
         **opts,
         "variant_fanout": cfg.SEARCH_VARIANT_FANOUT,

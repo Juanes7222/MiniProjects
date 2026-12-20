@@ -122,7 +122,8 @@ def main() -> None:
     from .action_summary import print_action_summary
     from .arg_parser import parse_args
     from .commands import interactive_terminal
-    from .inputs import pending_session, songs_from_json
+    from ..playlist import merge_recordings, playlist_entry
+    from .inputs import parse_song_list, pending_session, read_song_list
     from .dry_run import dry_run_table
     from .interactive import make_interactive_confirm, make_interactive_selector
     from .rich_ui import RichEvents
@@ -197,6 +198,7 @@ def main() -> None:
     songs: dict[str, list[str]]
     pairs: list[tuple[str, str]]
     try:
+        recordings: dict[tuple[str, str], dict[str, str]] = {}
         if args.retry:
             retry_file = queue_path(args.output)
             if not retry_file.is_file():
@@ -211,7 +213,7 @@ def main() -> None:
                     log_fh.close()
                 raise SystemExit(1)
             try:
-                songs, warning = read_retry_queue(args.output)
+                songs, warning = read_retry_queue(args.output, recordings=recordings)
             except RetryQueueError as error:
                 console.print(f"[red]{error}[/red]")
                 raise SystemExit(1) from error
@@ -223,11 +225,13 @@ def main() -> None:
             pairs = []
         else:
             if args.resume:
-                args.resume_session, args.format, songs = pending_session(args.output)
+                args.resume_session, args.format, remaining = pending_session(args.output)
+                songs, recordings = parse_song_list(remaining)
                 args.skip_existing = True
             else:
-                songs = songs_from_json(args.file, args.data)
+                songs, recordings = read_song_list(args.file, args.data)
             pairs = [(artist, song) for artist, titles in songs.items() for song in titles]
+        merge_recordings(config.SELECTION_RULES, recordings)
     except (ValueError, OSError) as exc:
         if log_fh:
             log_fh.close()
@@ -546,11 +550,13 @@ def main() -> None:
                         pass
 
         if missing_songs:
-            import json as _json
+            from ..json_io import write_json_atomic
 
             out_missing = args.output / "missing_songs.json"
-            with out_missing.open("w", encoding="utf-8") as f:
-                _json.dump(missing_songs, f, indent=2, ensure_ascii=False)
+            write_json_atomic(out_missing, {
+                artist: [playlist_entry(config.SELECTION_RULES, artist, song) for song in titles]
+                for artist, titles in missing_songs.items()
+            })
             console.print(f"[yellow]  Generated missing/failed songs to: {out_missing}[/yellow]")
 
             if getattr(args, "repair", False):
@@ -570,7 +576,9 @@ def main() -> None:
                     report_formats=args.report or None,
                     update_json_path=args.file if args.update_json else None,
                 )
-                queue_stats = record_retry_queue(args.output, repair_results or [])
+                queue_stats = record_retry_queue(
+                    args.output, repair_results or [], rules=config.SELECTION_RULES
+                )
                 print_action_summary(
                     console,
                     repair_results or [],
@@ -653,7 +661,7 @@ def main() -> None:
             update_json_path=args.file if args.update_json else None,
         )
         report_unverified(console, results or [], args.output)
-        queue_stats = record_retry_queue(args.output, results or [])
+        queue_stats = record_retry_queue(args.output, results or [], rules=config.SELECTION_RULES)
         print_action_summary(
             console,
             results or [],
