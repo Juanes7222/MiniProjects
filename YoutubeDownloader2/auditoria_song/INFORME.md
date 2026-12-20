@@ -1,10 +1,14 @@
 # Auditoría de song.json
 
+## Lista consolidada
+
+La lista para descargar es [song.json](../song.json). Contiene **1.357 canciones** en 74 grupos de artista o colaboración. La [revisión de las 200 pendientes](revision200/INFORME.md) incorporó 16 canciones, vinculó 3 con pistas ya presentes y dejó [181 en reserva](revision200/pendientes.csv). La [revisión de 193 solicitudes](titulos193/INFORME.md) documenta la fase previa. Las listas, el índice y los recuentos de las fases anteriores son históricos. Los números de fila remiten a [la auditoría original](auditoria.csv).
+
 ## Actualización del 14 de diciembre de 2026
 
-La [fase 8](fase8/INFORME.md) revisó las 230 pendientes con Decider y Kev locales. Se incorporaron **12 canciones**. La [selección actual](song.verificado.json) tiene **1.325 canciones**, quedan [218 pendientes](pendientes.csv) y se mantienen 10 copias o secciones agrupadas. En el [buscador](index.html) usa «Fase 8» para consultar las nuevas decisiones y sus fuentes.
+La [fase 8](fase8/INFORME.md) revisó las 230 pendientes con Decider y Kev locales. Se incorporaron **12 canciones**. La [selección de la fase 8](song.verificado.json) tenía **1.325 canciones**, [218 pendientes](pendientes.csv) y 10 copias o secciones agrupadas. En el [buscador](index.html) usa «Fase 8» para consultar las decisiones de esa fase y sus fuentes.
 
-Los CSV y las dos listas reflejan el estado actual. Las cifras siguientes documentan la segunda revisión y se conservan como punto de comparación.
+Las cifras siguientes documentan la segunda revisión y se conservan como punto de comparación.
 
 ## Segunda revisión
 
