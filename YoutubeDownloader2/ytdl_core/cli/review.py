@@ -116,6 +116,18 @@ def _build_candidates(
     return candidates
 
 
+def clip_length(seconds, duration):
+    """Allow for a short recording when seeking to the 30% preview point."""
+    if isinstance(duration, (int, float)) and duration > 0:
+        return min(seconds, duration - int(duration * 0.3))
+    return seconds
+
+
+def clip_start_failed(elapsed, length):
+    """ffplay may exit with code zero even when it failed to start playback."""
+    return elapsed < min(2.0, length * 0.75)
+
+
 def _play_clip(path: Path, seconds: int) -> Any:
     """Start ffplay on a ~12s clip in the background (non-blocking).
 
@@ -144,7 +156,13 @@ def _play_clip(path: Path, seconds: int) -> Any:
         kwargs: dict[str, Any] = {}
         if sys.platform == "win32":
             kwargs["creationflags"] = 0x08000000  # CREATE_NO_WINDOW
-        return subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kwargs)
+        return subprocess.Popen(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            **kwargs,
+        )
     except Exception:
         return None
 

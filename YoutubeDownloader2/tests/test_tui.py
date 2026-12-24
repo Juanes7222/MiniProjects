@@ -434,8 +434,7 @@ def test_pause_and_clean_shutdown(tmp_path):
             assert not events.ready.is_set() and app.running
             await pilot.press("q", "escape")
             assert not events.stopped.is_set()
-            await pilot.press("ctrl+q")
-            await pilot.click("#yes")
+            await pilot.press("ctrl+q", "enter")
             await finish(app, pilot)
             assert events.stopped.is_set() and not events.published
 
@@ -458,8 +457,7 @@ def test_retry_only_failed_song(tmp_path):
         async with app.run_test() as pilot:
             await finish(app, pilot)
             assert app.queue[PAIR]["status"] == "failed"
-            await pilot.press("r")
-            await pilot.click("#yes")
+            await pilot.press("r", "enter")
             await finish(app, pilot)
             assert app.queue[PAIR]["status"] == "skipped"
             assert dl.download_batch.call_count == 2

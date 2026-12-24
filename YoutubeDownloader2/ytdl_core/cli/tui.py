@@ -22,7 +22,7 @@ from textual.widgets import Button, DataTable, Input, RichLog, Static, OptionLis
 from ..active_review import priority
 from ..state import PRESENT_STATUSES
 from ..utils import normalize_title, sanitize_filename
-from .review import _play_clip, _stop_player
+from .review import _play_clip, _stop_player, clip_length, clip_start_failed
 from .review_status import file_missing, recording_alert
 from .tui_detail import details, label
 from .tui_events import Pair, TerminalEvents, failure_code, plain
@@ -64,7 +64,12 @@ una probabilidad de aceptación si hay calibración disponible."""
 
 
 class Dialog(ModalScreen[bool]):
-    BINDINGS = [("escape", "cancel", "Volver"), ("q", "cancel", "Volver")]
+    BINDINGS = [
+        ("escape,q,n", "cancel", "Volver"),
+        ("enter,s", "accept", "Confirmar"),
+        ("left", "focus_cancel", "Volver"),
+        ("right", "focus_confirm", "Confirmar"),
+    ]
 
     def __init__(self, message, confirm=""):
         super().__init__()
@@ -78,7 +83,20 @@ class Dialog(ModalScreen[bool]):
             with Horizontal():
                 yield Button("Volver  Esc", id="cancel")
                 if self.confirm:
-                    yield Button(self.confirm, id="yes", variant="warning")
+                    yield Button(f"{self.confirm} · Intro", id="yes", variant="warning")
+
+    def on_mount(self):
+        self.action_focus_confirm()
+
+    def action_focus_confirm(self):
+        if self.confirm:
+            self.query_one("#yes", Button).focus()
+
+    def action_focus_cancel(self):
+        self.query_one("#cancel", Button).focus()
+
+    def action_accept(self):
+        self.dismiss(bool(self.confirm))
 
     def action_cancel(self):
         self.dismiss(False)
@@ -266,6 +284,9 @@ class Dashboard(App[None]):
         self.started = self.ended = time.monotonic()
         self.player = None
         self.playing: Pair | None = None
+        self.play_start = 0.0
+        self.play_seconds = 0.0
+        self.play_retried = False
         self.rate: deque[int] = deque(maxlen=12)
         self.failure = ""
         self.size_key = (0, 0)
@@ -443,7 +464,21 @@ class Dashboard(App[None]):
         if not self.summary_widget.is_attached:
             return
         if self.player and self.player.poll() is not None:
+            key = self.playing
+            early = clip_start_failed(time.monotonic() - self.play_start, self.play_seconds)
+            failed = self.player.returncode != 0
             self.player = self.playing = None
+            if (
+                early
+                and not self.play_retried
+                and key == self.selected()
+                and self.screen is self.home
+            ):
+                self.start_local_clip(key, retry=True)
+            elif early or failed:
+                self.notify(
+                    "No se pudo reproducir el fragmento local. Comprueba el archivo y ffplay."
+                )
         if self.running:
             self.refresh_jobs(set(self.work.jobs), timer=True)
         self.rate.append(min(7, int(sum(self.speed.values()) / 524288)))
@@ -1666,21 +1701,28 @@ class Dashboard(App[None]):
 
     def action_listen(self):
         key = self.selected()
+        same = self.playing == key and self.player and self.player.poll() is None
         _stop_player(self.player)
-        previous = self.playing
         self.playing = self.player = None
-        if not key or self.view == 4 or previous == key:
-            return
+        if key and self.view != 4 and not same:
+            self.start_local_clip(key)
+        self.summary()
+
+    def start_local_clip(self, key, *, retry=False):
         row = self.item(key)[1]
         path = Path(row.get("file_path") or "")
         if path.is_file():
             self.player = _play_clip(path.resolve(), self.args.review_clip_seconds)
         if self.player:
+            self.play_start = time.monotonic()
+            self.play_seconds = clip_length(
+                self.args.review_clip_seconds, row.get("duration_seconds")
+            )
+            self.play_retried = retry
             self.playing = key
             self.note("Reproduciendo · " + key[1])
         else:
             self.notify("Se necesita un archivo local reproducible y ffplay")
-        self.summary()
 
     def review_enabled(self):
         return self.view == 2 and not (self.running or self.args.verify or self.args.dry_run)

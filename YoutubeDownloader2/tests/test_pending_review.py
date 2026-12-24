@@ -119,9 +119,9 @@ async def review_and_reopen(dashboard, output):
         assert app.screen is inbox
         assert not list(output.glob("song.propuesta-*.json"))
 
-        await pilot.click("#pending-export")
+        await pilot.press("e")
         assert isinstance(app.screen, ProposalPreview)
-        await pilot.click("#proposal-confirm")
+        await pilot.press("enter")
         assert app.screen is inbox
         (proposal,) = output.glob("song.propuesta-*.json")
         songs, _ = read_song_list(proposal)
@@ -142,6 +142,8 @@ async def review_and_reopen(dashboard, output):
         assert isinstance(preview, ProposalPreview)
         assert preview.query_one(TabbedContent).active == "proposal-duplicates"
         assert preview.query_one("#proposal-confirm", Button).disabled
+        await pilot.press("enter")
+        assert app.screen is preview
         await pilot.press("escape")
         await pilot.press("escape")
         assert app.screen is app.home

@@ -15,7 +15,8 @@ la lista vacía para revisar toda la biblioteca. Al descargar, elige entre la
 heurística y los motores locales Decider o Kev. Configura el formato, la tasa
 de audio o altura de video y el número de trabajadores. El botón de inicio indica la operación que vas a ejecutar.
 **Explorar** abre un selector de archivos o carpetas. Arriba aparecen las cinco
-listas recientes. **Retroceso** sube al directorio padre. El formulario cuenta
+listas recientes. **Retroceso** sube al directorio padre. En el selector de
+carpetas, **Ctrl+Intro** elige la carpeta abierta. El formulario cuenta
 canciones y artistas y solo valida los campos aplicables a la operación.
 **Ctrl+Intro** ejecuta la operación seleccionada.
 La pantalla inicia en revisión para evitar descargas accidentales. También
@@ -105,7 +106,7 @@ Pulsa **/** para buscar por título o artista, **F** para alternar las filas sin
 revisar y **C** para copiar las referencias en terminales compatibles con OSC 52.
 **Intro** abre el editor. **I**, **L**, **X** y **S** abren el editor con el
 estado identificado, en lista, descartado o aplazado, respectivamente.
-**Guardar y seguir** o **Ctrl+Intro** avanza a la próxima fila. **Guardar**
+**Ctrl+Intro** guarda y avanza a la próxima fila. **Ctrl+S** guarda y
 conserva la posición. Las notas se conservan incluso en **Sin revisar**.
 El editor avisa de duplicados y **E Exportar** indica cuántas altas nuevas hay.
 El signo de interrogación indica que la lista base no se pudo leer.
@@ -125,7 +126,7 @@ identificadas de toda la bandeja. Las pestañas **Se añadirán** y **Duplicadas
 muestran las canciones de cada grupo. Para las duplicadas, el panel indica si
 ya figuran en la lista base o se repiten dentro de la propuesta.
 
-Pulsa **Confirmar exportación** para guardar `song.propuesta-*.json` en la
+Pulsa **Intro** en la vista previa para guardar `song.propuesta-*.json` en la
 carpeta de la biblioteca. Puedes abrir ese archivo como cualquier lista del
 panel. **Esc** vuelve a la bandeja sin exportar y `song.json` se conserva.
 
@@ -212,9 +213,9 @@ avanzando mientras escuchas las opciones y descargas la que prefieres.
    el nombre solicitado en tu lista.
 4. Comprueba el canal y el identificador. **Intro** selecciona la fila,
    **A** o **B** seleccionan una ficha. **R** o un segundo **Intro** abren la
-   confirmación. Solo para una fallida sin archivo, **Ctrl+D** descarga la
+   confirmación. En el diálogo, **Intro** confirma y **Esc** cancela.
+   Solo para una fallida sin archivo, **Ctrl+D** descarga la
    selección directamente (o la fila activa si todavía no has elegido).
-   **Esc** cancela la confirmación.
 5. La fila sale de **Fallidas** al entrar en la cola manual. Pulsa **E**
    para volver a todas las canciones. Puedes seguir eligiendo mientras se
    procesan las selecciones anteriores. Cuando la grabación se guarda,
@@ -304,8 +305,8 @@ Consulta la [comparación con 49 grabaciones](prueba-403/adaptativa/README.md).
 3. Cuando termine el lote, abre **Revisión**. Pulsa `L` para escuchar o detener un
    fragmento del archivo local. La duración predeterminada es de 12 segundos y se
    puede ajustar con `--review-clip-seconds`.
-4. Pulsa `A` para aceptar o `X` para rechazar. Confirma con el ratón o con Tab e
-   Intro. Esc cancela. La corrección se aplica a la grabación local y se guarda en
+4. Pulsa `A` para aceptar o `X` para rechazar. **Intro** confirma y **Esc**
+   cancela. La corrección se aplica a la grabación local y se guarda en
    las reglas de selección. Un rechazo conserva el archivo y la ficha pendiente.
    Las filas sin archivo se pueden inspeccionar. Las correcciones se habilitan
    cuando existe un archivo y el lote ha terminado, fuera de la simulación.
@@ -346,6 +347,9 @@ alternativo. Un guion indica que la fuente no proporcionó ese dato.
    fuentes configuradas. También puedes escribir una consulta de YouTube.
    La comparación conserva el artista y la canción que pediste originalmente.
 3. Pulsa **1** o **2** para escuchar un fragmento de A o B. Espacio lo detiene.
+   Puedes cambiar de ficha mientras suena la otra. Si el reproductor se cierra
+   al arrancar, el panel reintenta una sola vez. Cambiar de fragmento o detener
+   la escucha cancela cualquier reintento pendiente.
    El archivo local se reproduce desde el disco. Para YouTube se obtiene
    un enlace de audio temporal al pedir la escucha. La disponibilidad depende
    de la fuente y de las restricciones del video.
@@ -354,8 +358,8 @@ alternativo. Un guion indica que la fuente no proporcionó ese dato.
    votos indican el orden que vio el modelo. Las preguntas originales solo
    están disponibles para evaluaciones guardadas a partir de esta versión.
    Las búsquedas manuales usan la heurística. Pulsa **D** para volver.
-5. Selecciona una ficha con **A** o **B** y pulsa **R**
-   para confirmar. Confirmar el archivo local lo acepta sin una nueva descarga.
+5. Selecciona una ficha con **A** o **B**, pulsa **R** y confirma con **Intro**.
+   Confirmar el archivo local lo acepta sin una nueva descarga.
    **N** vuelve sin elegir y sin generar rechazos.
 
 Al confirmar un video de YouTube, el panel descarga exclusivamente el ID
@@ -377,6 +381,10 @@ La reanudación se aplica a lotes de descarga del panel y no restaura
 opciones avanzadas de la CLI, credenciales ni transferencias por bytes.
 
 ## Controles
+
+Los diálogos de descarga, reemplazo, revisión, reintento y cierre se abren con
+la acción principal seleccionada. **Intro** confirma y **Esc** cancela.
+Usa **←** y **→** para cambiar de botón antes de pulsar **Intro**.
 
 | Tecla | Acción |
 | --- | --- |

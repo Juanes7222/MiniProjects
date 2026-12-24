@@ -152,5 +152,122 @@
         }
       }
     ]
+  },
+  "Abraham Zelada::Allí Está Jesús": {
+    "accept": [
+      "youtube:6sMy8MAp5xE"
+    ],
+    "feedback_channels": {
+      "youtube:6sMy8MAp5xE": "UC1cJN8TpmWdDuD6Z3yNJqgw"
+    },
+    "youtube_id": "6sMy8MAp5xE",
+    "history": [
+      {
+        "event": "feedback",
+        "time": "2026-12-24T22:15:01.769599+00:00",
+        "decision_id": "cfd52f6641214094a137433aa7c7e582",
+        "artist": "Abraham Zelada",
+        "song": "Allí Está Jesús",
+        "media": "youtube:6sMy8MAp5xE",
+        "accepted": true,
+        "channel_id": "UC1cJN8TpmWdDuD6Z3yNJqgw",
+        "training": {
+          "media": "youtube:6sMy8MAp5xE",
+          "features": {
+            "title": 1.0,
+            "credit": 1.0,
+            "catalog": 1.0,
+            "duration": 0.0,
+            "trust": 0.49230769230769234,
+            "retrieval": 1.0,
+            "edition_risk": 0.0,
+            "duration_proximity": 0.0
+          },
+          "competition": null,
+          "provider": "Decider",
+          "model": "decider-4b-v2",
+          "contract": 7,
+          "score": 0.96482
+        }
+      }
+    ]
+  },
+  "Abraham Zelada::Acuérdate": {
+    "accept": [
+      "youtube:vffJA7c789s"
+    ],
+    "feedback_channels": {
+      "youtube:vffJA7c789s": "UC1cJN8TpmWdDuD6Z3yNJqgw"
+    },
+    "youtube_id": "vffJA7c789s",
+    "history": [
+      {
+        "event": "feedback",
+        "time": "2026-12-24T22:15:53.102370+00:00",
+        "decision_id": "695e49e598a4448489293dc97f861c6b",
+        "artist": "Abraham Zelada",
+        "song": "Acuérdate",
+        "media": "youtube:vffJA7c789s",
+        "accepted": true,
+        "channel_id": "UC1cJN8TpmWdDuD6Z3yNJqgw",
+        "training": {
+          "media": "youtube:vffJA7c789s",
+          "features": {
+            "title": 1.0,
+            "credit": 1.0,
+            "catalog": 1.0,
+            "duration": 0.0,
+            "trust": 0.49230769230769234,
+            "retrieval": 1.0,
+            "edition_risk": 0.0,
+            "duration_proximity": 0.0
+          },
+          "competition": null,
+          "provider": "Decider",
+          "model": "decider-4b-v2",
+          "contract": 7,
+          "score": 0.9282250000000001
+        }
+      }
+    ]
+  },
+  "Alejandro Alonso::Sacrificio": {
+    "accept": [
+      "youtube:eWkDL46ZQ10"
+    ],
+    "feedback_channels": {
+      "youtube:eWkDL46ZQ10": "UCtCjZAtjAIcjSTu0xkf7S9g"
+    },
+    "youtube_id": "eWkDL46ZQ10",
+    "history": [
+      {
+        "event": "feedback",
+        "time": "2026-12-24T22:16:52.392478+00:00",
+        "decision_id": "7dd0b23464c341ce858e9c7b2eec5b34",
+        "artist": "Alejandro Alonso",
+        "song": "Sacrificio",
+        "media": "youtube:eWkDL46ZQ10",
+        "accepted": true,
+        "channel_id": "UCtCjZAtjAIcjSTu0xkf7S9g",
+        "training": {
+          "media": "youtube:eWkDL46ZQ10",
+          "features": {
+            "title": 1.0,
+            "credit": 1.0,
+            "catalog": 1.0,
+            "duration": 0.0,
+            "trust": 0.0,
+            "retrieval": 1.0,
+            "edition_risk": 0.0,
+            "duration_proximity": 0.0
+          },
+          "competition": null,
+          "provider": "Decider",
+          "model": "decider-4b-v2",
+          "contract": 7,
+          "score": 0.92344
+        }
+      }
+    ]
   }
 }

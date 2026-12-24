@@ -338,8 +338,7 @@ def test_exact_choice_replaces_only_after_confirmation(tmp_path, monkeypatch):
             assert screen.chosen is None and screen.option(1) == OTHER
             await p.press("left", "b", "r", "escape")
             assert path.read_bytes() == b"old audio"
-            await p.press("r")
-            await p.click("#yes")
+            await p.press("r", "enter")
             for _ in range(25):
                 await p.pause(0.05)
                 if app.screen is app.home:

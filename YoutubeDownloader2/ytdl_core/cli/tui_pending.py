@@ -29,7 +29,11 @@ VIEW_PREFERENCE = "pending_audit_view"
 
 
 class ResolutionEditor(ModalScreen[Resolution | None]):
-    BINDINGS = [("escape", "cancel", "Volver"), ("ctrl+enter", "advance", "Guardar y seguir")]
+    BINDINGS = [
+        ("escape", "cancel", "Volver"),
+        ("ctrl+s", "save_current", "Guardar"),
+        ("ctrl+enter", "advance", "Guardar y seguir"),
+    ]
     DEFAULT_CSS = """
     ResolutionEditor { align:center middle; background:$background 70%; }
     ResolutionEditor #resolution-form {
@@ -40,6 +44,7 @@ class ResolutionEditor(ModalScreen[Resolution | None]):
     ResolutionEditor #duplicate {color:$warning;}
     ResolutionEditor #resolution-error { color:$error; }
     ResolutionEditor #resolution-form > Horizontal { height:1; margin-top:1; }
+    ResolutionEditor #resolution-form Button { padding:0; text-wrap:nowrap; }
     ResolutionEditor #resolution-form > #resolution-track { height:4; margin-top:0; }
     ResolutionEditor #resolution-track > Vertical { width:1fr; }
     ResolutionEditor #resolution-track > Vertical > Static { height:1; }
@@ -91,8 +96,8 @@ class ResolutionEditor(ModalScreen[Resolution | None]):
             yield Static(id="resolution-error")
             with Horizontal():
                 yield Button("Volver · Esc", id="resolution-cancel")
-                yield Button("Guardar", id="resolution-save")
-                yield Button("Guardar y seguir", id="resolution-next", variant="success")
+                yield Button("Guardar · Ctrl+S", id="resolution-save")
+                yield Button("Seguir · Ctrl+Intro", id="resolution-next", variant="success")
 
     def on_mount(self) -> None:
         self.update_track()
@@ -130,6 +135,9 @@ class ResolutionEditor(ModalScreen[Resolution | None]):
         event.stop()
         self.action_cancel()
 
+    def action_save_current(self):
+        self.query_one("#resolution-save", Button).press()
+
     def action_advance(self):
         self.query_one("#resolution-next", Button).press()
 
@@ -163,7 +171,7 @@ class ResolutionEditor(ModalScreen[Resolution | None]):
 
 
 class ProposalPreview(ModalScreen[None]):
-    BINDINGS = [("escape", "back", "Volver")]
+    BINDINGS = [("escape", "back", "Volver"), ("enter", "export", "Confirmar exportación")]
     DEFAULT_CSS = """
     ProposalPreview { background:$background; padding:0 1; }
     ProposalPreview #proposal-heading { height:1; color:$accent; text-style:bold; }
@@ -206,7 +214,7 @@ class ProposalPreview(ModalScreen[None]):
         with Horizontal():
             yield Button("Volver · Esc", id="proposal-back")
             yield Button(
-                "Confirmar exportación",
+                "Confirmar exportación · Intro",
                 id="proposal-confirm",
                 variant="success",
                 disabled=not proposal.additions,
@@ -219,6 +227,9 @@ class ProposalPreview(ModalScreen[None]):
 
     def action_back(self) -> None:
         self.dismiss(None)
+
+    def action_export(self):
+        self.query_one("#proposal-confirm", Button).press()
 
     @on(Button.Pressed, "#proposal-confirm")
     def confirm(self, event: Button.Pressed) -> None:

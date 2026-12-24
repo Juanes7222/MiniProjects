@@ -27,7 +27,11 @@ MODES = [
 
 
 class Browser(ModalScreen[Path | None]):
-    BINDINGS = [("escape", "cancel", "Volver"), ("backspace", "parent", "Subir")]
+    BINDINGS = [
+        ("escape", "cancel", "Volver"),
+        ("backspace", "parent", "Subir"),
+        ("ctrl+enter", "use_folder", "Usar carpeta"),
+    ]
     DEFAULT_CSS = """
     Browser {padding:1 2;}
     Browser #location {height:2; color:#54e0c1;}
@@ -52,7 +56,7 @@ class Browser(ModalScreen[Path | None]):
             yield Button("Esc Volver", id="cancel")
             yield Button("Subir", id="up")
             if self.folder:
-                yield Button("Usar carpeta", id="use", variant="success")
+                yield Button("Usar · Ctrl+Intro", id="use", variant="success")
 
     def on_mount(self):
         self.open_dir(self.directory)
@@ -85,6 +89,10 @@ class Browser(ModalScreen[Path | None]):
 
     def action_parent(self):
         self.open_dir(self.directory.parent)
+
+    def action_use_folder(self):
+        if self.folder:
+            self.dismiss(self.directory)
 
     def on_button_pressed(self, event):
         event.stop()

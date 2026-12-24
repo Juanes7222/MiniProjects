@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import threading
 from functools import wraps
 from unittest.mock import Mock
 
@@ -132,6 +133,7 @@ async def test_pending_notes_shortcuts_and_detail(tmp_path):
         first = inbox.selected()
         await p.press("enter")
         assert any("Sin revisar" in line for line in lines(app))
+        assert any("Guardar · Ctrl+S" in line and "Ctrl+Intro" in line for line in lines(app))
         await p.press("tab", "n", "o", "t", "a", "ctrl+enter")
         await p.pause(0.25)
         assert inbox.selected() != first
@@ -141,6 +143,8 @@ async def test_pending_notes_shortcuts_and_detail(tmp_path):
         await p.press("i")
         assert app.screen.query_one("#resolution-status", Select).value == "identified"
         assert app.screen.query_one("#resolution-note", Input).value == "nota"
+        await p.press("ctrl+s")
+        assert app.screen is inbox and inbox.store.load()[first].status == "identified"
 
 
 @scenario
@@ -156,6 +160,11 @@ async def test_launch_browser_and_modes(tmp_path, monkeypatch):
         await p.press("down", "enter")
         assert launcher.query_one("#file", Input).value == str(song)
         assert "2 canciones" in str(launcher.query_one("#preview").content)
+        launcher.query_one("#folder", Input).value = str(tmp_path)
+        await p.click("#browse-folder")
+        await p.press("ctrl+enter")
+        assert not isinstance(launcher.screen, Browser)
+        assert launcher.query_one("#folder", Input).value == str(tmp_path)
         launcher.query_one("#mode", Select).value = "download"
         launcher.query_one("#format", Select).value = "mp4"
         await p.pause(0.15)
@@ -191,3 +200,125 @@ async def test_compare_pin_and_explicit_download(tmp_path):
         assert not enqueue.called
         await p.press("ctrl+d")
         assert enqueue.call_args.args[0] == rows[2]
+
+
+def player(code=None):
+    process = Mock(returncode=code)
+    process.poll.return_value = code
+    return process
+
+
+def comparison(app, enqueue=None):
+    rows = [dict(title=f"Tema {i}", source="youtube", id=f"{i:011d}") for i in range(2)]
+    return Compare(
+        app.args, app.config, ("Grupo", "Tema 0"), {}, rows, failure=True, enqueue=enqueue
+    )
+
+
+@scenario
+async def test_keyboard_confirmation_and_cancel(tmp_path):
+    app = dashboard(tmp_path)
+    enqueue = Mock(return_value=True)
+    async with app.run_test(size=(80, 24)) as p:
+        await p.press("a", "left", "enter")
+        assert app.screen is app.home and not app.undo
+        await p.press("x", "enter")
+        assert app.undo and len(app.review_done) == 1
+        comp = comparison(app, enqueue)
+        await app.push_screen(comp)
+        await p.press("b", "r")
+        assert app.focused.id == "yes" and "Confirmar · Intro" in "\n".join(lines(app))
+        assert not enqueue.called
+        await p.press("enter")
+        enqueue.assert_called_once_with(comp.rows[1], comp.rows)
+
+
+@scenario
+async def test_switch_retries_a_silent_exit_then_finishes_normally(tmp_path, monkeypatch):
+    app = dashboard(tmp_path)
+    a, b, second_b = player(), player(0), player()
+    stream = Mock(side_effect=[a, b, second_b])
+    monkeypatch.setattr("ytdl_core.cli.tui_compare.stream_clip", stream)
+    async with app.run_test() as p:
+        comp = comparison(app)
+        await app.push_screen(comp)
+        await p.press("1", "2")
+        await p.pause(0.4)
+        a.kill.assert_called_once()
+        assert [c.args[0] for c in stream.call_args_list] == [
+            comp.rows[0],
+            comp.rows[1],
+            comp.rows[1],
+        ]
+        assert comp.player is second_b and comp.listen_side == 1
+        assert "Fragmento terminado" not in str(comp.query_one("#notice").content)
+        comp.play_start -= app.args.review_clip_seconds
+        second_b.poll.return_value = second_b.returncode = 0
+        comp.poll_audio()
+        assert "Fragmento terminado" in str(comp.query_one("#notice").content)
+        assert comp.player is None and stream.call_count == 3
+
+
+@scenario
+async def test_abandoned_preview_cannot_replace_current_or_retry_forever(tmp_path, monkeypatch):
+    app = dashboard(tmp_path)
+    stale, active = player(), player()
+    waiting, release = threading.Event(), threading.Event()
+
+    def slow_source(*args):
+        waiting.set()
+        release.wait(3)
+        return stale
+
+    replies = iter([player(), slow_source, active, player(0), player(0)])
+
+    def resolve(*args):
+        result = next(replies)
+        return result(*args) if result is slow_source else result
+
+    stream = Mock(side_effect=resolve)
+    monkeypatch.setattr("ytdl_core.cli.tui_compare.stream_clip", stream)
+    async with app.run_test() as p:
+        comp = comparison(app)
+        await app.push_screen(comp)
+        try:
+            await p.press("1", "2")
+            assert await asyncio.to_thread(waiting.wait, 1)
+            await p.press("1")
+        finally:
+            release.set()
+        await p.pause(0.2)
+        stale.kill.assert_called_once()
+        assert comp.player is active and comp.listen_side == 0
+        await p.press("2")
+        await p.pause(0.6)
+        assert stream.call_count == 5 and comp.player is None
+        assert "No se pudo reproducir B" in str(comp.query_one("#notice").content)
+
+
+@scenario
+async def test_stopping_during_retry_cancels_the_pending_start(tmp_path, monkeypatch):
+    app = dashboard(tmp_path)
+    stream = Mock(return_value=player(0))
+    monkeypatch.setattr("ytdl_core.cli.tui_compare.stream_clip", stream)
+    async with app.run_test() as p:
+        comp = comparison(app)
+        await app.push_screen(comp)
+        await p.press("1", "space")
+        await p.pause(0.4)
+        assert stream.call_count == 1 and comp.player is None
+        assert "Audio detenido" in str(comp.query_one("#notice").content)
+
+
+@scenario
+async def test_local_preview_recovers_from_early_exit(tmp_path, monkeypatch):
+    app = dashboard(tmp_path)
+    active = player()
+    play = Mock(side_effect=[player(0), active])
+    monkeypatch.setattr("ytdl_core.cli.tui._play_clip", play)
+    async with app.run_test() as p:
+        await p.press("l")
+        app.tick()
+        assert play.call_count == 2 and app.player is active
+        await p.press("l")
+        active.kill.assert_called_once()

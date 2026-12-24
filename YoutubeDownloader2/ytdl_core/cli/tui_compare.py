@@ -26,7 +26,7 @@ from .manual import (
     more_candidates,
     stream_clip,
 )
-from .review import _play_clip, _stop_player
+from .review import _play_clip, _stop_player, clip_length, clip_start_failed
 from .tui_detail import SIGNALS
 from .tui_events import plain
 
@@ -205,6 +205,8 @@ class Compare(ModalScreen[dict]):
         self.indices = [i, (i + 1) % max(1, len(self.rows)) if len(self.rows) > 1 else -1]
         self.pinned = False
         self.play_start = 0.0
+        self.play_seconds = 0.0
+        self.retried = False
         self.chosen = None
         self.readonly = readonly or args.dry_run or args.verify
         self.enqueue = enqueue
@@ -550,16 +552,27 @@ class Compare(ModalScreen[dict]):
         _stop_player(player)
 
     def poll_audio(self):
-        if self.player and self.player.poll() is not None:
-            failed = self.player.returncode != 0
+        player, side = self.player, self.listen_side
+        if player is None or side is None:
+            return
+        elapsed = time.monotonic() - self.play_start
+        code = player.poll()
+        if code is not None:
+            # ffplay can return 0 without playing anything. A quick switch must
+            # not look like a completed clip or require a second keypress.
+            early = clip_start_failed(elapsed, self.play_seconds)
+            retry = early and not self.retried
             self.stop_audio()
-            self.message("Error al reproducir el audio" if failed else "Fragmento terminado")
-        elif self.player and self.listen_side is not None:
-            remaining = max(
-                0, self.args.review_clip_seconds - int(time.monotonic() - self.play_start)
-            )
+            if retry:
+                self.start_audio(side, retry=True)
+            elif early or code != 0:
+                self.message(f"No se pudo reproducir {'AB'[side]} · Comprueba la fuente y ffplay")
+            else:
+                self.message("Fragmento terminado")
+        elif not self.query_one("#query", Input).display:
+            remaining = max(0, int(self.play_seconds) - int(elapsed))
             self.message(
-                f"♫ {'AB'[self.listen_side]} · fragmento al 30% · ~{remaining} s restantes · Espacio detener"
+                f"♫ {'AB'[side]} · fragmento al 30% · ~{remaining} s restantes · Espacio detener"
             )
 
     def action_silence(self):
@@ -568,41 +581,59 @@ class Compare(ModalScreen[dict]):
             self.message("Audio detenido")
 
     def action_hear(self, side):
+        if not self.option(side) or self.busy:
+            return
+        if self.listen_side == side and (self.player is None or self.player.poll() is None):
+            self.action_silence()
+            return
+        self.stop_audio()
+        self.start_audio(side)
+
+    def start_audio(self, side, *, retry=False):
         row = self.option(side)
-        if not row or self.busy:
-            return
-        same = self.listen_side == side
-        self.action_silence()
-        if same:
-            return
+        seconds = self.args.review_clip_seconds
+        if not row.get("local"):
+            seconds = min(90, seconds)
+        self.play_seconds = clip_length(seconds, row.get("duration"))
+        self.retried = retry
         self.cancel = threading.Event()
         self.listen_side = side
-        self.message(f"Preparando audio {'AB'[side]}…")
-        self.run_worker(self.hear(row, self.cancel, side))
+        action = "Reintentando" if retry else "Preparando"
+        self.message(f"{action} audio {'AB'[side]}…")
+        self.run_worker(self.hear(row, self.cancel, side, retry))
 
-    async def hear(self, row, cancel, side):
+    async def hear(self, row, cancel, side, retry):
         def play():
+            if cancel.is_set():
+                return
             player = (
                 _play_clip(self.path.resolve(), self.args.review_clip_seconds)
                 if row.get("local")
                 else stream_clip(row, self.args, cancel)
             )
             with self.lock:
-                if cancel.is_set():
-                    _stop_player(player)
-                else:
+                if not cancel.is_set() and cancel is self.cancel:
                     self.play_start = time.monotonic()
                     self.player = player
+                    return
+            # A superseded request can finish opening after a new one has
+            # started. Never wait for that old process while holding the lock.
+            _stop_player(player)
 
         try:
+            if retry:
+                # Let the audio device settle after the previous player closed.
+                await asyncio.sleep(0.2)
+                if cancel.is_set():
+                    return
             await asyncio.to_thread(play)
-            if not cancel.is_set():
+            if not cancel.is_set() and cancel is self.cancel:
                 if self.player is None:
                     raise ValueError("Archivo no reproducible")
-                self.message(f"♫ Reproduciendo {'AB'[side]} · Espacio para detener")
+                self.poll_audio()
         except Exception as error:
-            if not cancel.is_set():
-                self.listen_side = None
+            if not cancel.is_set() and cancel is self.cancel:
+                self.stop_audio()
                 self.message(
                     f"No se pudo reproducir · {type(error).__name__}. Comprueba la fuente y ffplay."
                 )
