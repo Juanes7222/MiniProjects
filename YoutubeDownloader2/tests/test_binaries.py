@@ -1,7 +1,7 @@
 """Locating the bundled helper binaries.
 
 Both of these were invisible to the code that used them: ``fpcalc.exe`` and
-``aria2c.exe`` ship in the project root, and ``shutil.which`` only sees PATH.
+``aria2c.exe`` ship in ``tools/``, and ``shutil.which`` only sees PATH.
 """
 from __future__ import annotations
 

@@ -15,6 +15,14 @@ Batch audio downloader with composite scoring, AcoustID fingerprint verification
 * Python 3.11 or higher.
 * FFmpeg (required by yt-dlp and pydub for audio processing).
 
+## Project layout
+
+- [ytdl_core/](ytdl_core/) contains the application and terminal interface.
+- [tools/](tools/) contains development utilities and bundled Windows executables.
+- [docs/](docs/) contains user guides. [docs/evaluaciones/](docs/evaluaciones/) contains evaluation reports, results and experimental rankers.
+- [song.json](song.json) is the main playlist. [playlists/](playlists/) contains additional playlists and their archived revisions.
+- [auditoria_song/](auditoria_song/) contains the main playlist audit and pending requests.
+
 ## Installation
 
 You can install the package locally using `pip`:
@@ -53,11 +61,11 @@ ytdl performance --output ./downloads
 ```
 
 The offline audit writes `selection_audit.json` next to the download state.
-See [selection evidence and local evaluation](FASE6.md) for version checks,
+See [selection evidence and local evaluation](docs/evaluaciones/FASE6.md) for version checks,
 adaptive queries and the limits of the benchmark.
 
 Press `H` in the A/B panel to compare audio fingerprints. See
-[audio matching and performance](FASE7.md) for reference recordings,
+[audio matching and performance](docs/evaluaciones/FASE7.md) for reference recordings,
 resource limits, Kev's low-memory mode and historical metrics.
 
 With Decider or Kev, add `--compare-finalists` to compare two closely matched
@@ -200,19 +208,19 @@ are the former per-provider names. They still work and now say
 `--decision-runs`, `--decision-threshold` and `--decision-timeout`; the old ones
 warn once and will go away.
 
-The [v6 evaluation](PREGUNTAS_V6.md) compares adaptive questions with v5
-using local Kev and Decider. The [v5 evaluation](SELECCION_V5.md) includes
+The [v6 evaluation](docs/evaluaciones/PREGUNTAS_V6.md) compares adaptive questions with v5
+using local Kev and Decider. The [v5 evaluation](docs/evaluaciones/SELECCION_V5.md) includes
 the album retrieval experiment, known limitations and replay commands.
 
-The [phase 3 evaluation](APRENDIZAJE_FASE3.md) covers global rank fusion,
+The [phase 3 evaluation](docs/evaluaciones/APRENDIZAJE_FASE3.md) covers global rank fusion,
 local catalogue recovery, artist-disjoint training, and acceptance calibration.
 The CLI uses `artist-index.local.json` when present. Use `--artist-index PATH`
 to supply a different catalogue or `--no-artist-index` to skip it. The index
 provides title frequencies and album tracks for unresolved searches.
 
-The [phase 4 evaluation](FASE4.md) includes a portable LambdaMART ranker,
+The [phase 4 evaluation](docs/evaluaciones/FASE4.md) includes a portable LambdaMART ranker,
 local HDemucs and Whisper checks, and an optional active review queue.
-Use `--selection-ranker ranker.lambdamart.experimental.json` to try grouped
+Use `--selection-ranker docs/evaluaciones/modelos/ranker.lambdamart.experimental.json` to try grouped
 ranking. Use `--review --active-review` to prioritize uncertain cases and
 spread the listening budget across artists. Each feature is opt-in.
 
@@ -275,7 +283,7 @@ Missing or inconclusive required evidence sends the candidate to review.
 Use `--skip-fingerprint` to disable the separate AcoustID lookup when using
 local audio only. A metadata dry run never inspects audio.
 
-See [the evaluation notes](PRUEBAS_SELECCION.md) for the replay tool, training
+See [the evaluation notes](docs/evaluaciones/PRUEBAS_SELECCION.md) for the replay tool, training
 format and measured limitations.
 
 ### Unresolved titles and possible playlist errors
@@ -294,7 +302,7 @@ python -m tools.review_titles tests/pending_songs.json --playlist song.json --hi
 
 The second command also searches by title and reports other credited artists
 from your playlist, including possible duplicates. These suggestions never
-enter the download queue. See the [seven-song review](REVISION_PENDIENTES.md).
+enter the download queue. See the [seven-song review](docs/evaluaciones/REVISION_PENDIENTES.md).
 
 ## Downloads
 

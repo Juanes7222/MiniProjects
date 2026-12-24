@@ -1,6 +1,6 @@
 # Revisión de las siete canciones pendientes
 
-12 de diciembre de 2026 · [Lista original](song.json) · [Siete peticiones](tests/pending_songs.json) · [Cinco consultas alternativas](tests/alternate_titles.json)
+12 de diciembre de 2026 · [Lista original](../../song.json) · [Siete peticiones](../../tests/pending_songs.json) · [Cinco consultas alternativas](../../tests/alternate_titles.json)
 
 Las siete peticiones siguen sin una pista independiente confirmada con el título y el intérprete de la lista. **Dos posibles duplicados ya tienen una grabación de otro artista en la misma lista.** Una tercera petición tiene una alternativa de dos artistas que también aparecen en ella. No he cambiado los títulos ni los archivos de audio.
 

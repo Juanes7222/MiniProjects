@@ -170,7 +170,7 @@ Para probar el panel con ocho trabajadores de búsqueda y descarga, ejecuta
 descargas. Para elegir cada grupo usa, por ejemplo, `--stage-workers 8 3 6 2`
 en el orden búsqueda, verificación, descarga y posproceso. La verificación de
 biblioteca utiliza un grupo propio. La simulación con `--dry-run` sigue siendo
-secuencial. La [prueba de carga sin red](../FASE11.md) reproduce las cuatro
+secuencial. La [prueba de carga sin red](evaluaciones/FASE11.md) reproduce las cuatro
 etapas en un directorio temporal.
 
 ## Qué ocurre cuando el modelo duda
@@ -461,7 +461,7 @@ La primera orden genera `selection_audit.json` para toda la carpeta. La segunda
 abre la cola de la lista indicada y recalcula los motivos con el estado actual.
 Si usas reglas propias, pasa el mismo `--selection-rules` en ambas órdenes.
 Un mismo ID puede aparecer en dos pedidos legítimos. Compara las fichas con
-`C` antes de decidir. [Detalles y pruebas de la fase 6](../FASE6.md).
+`C` antes de decidir. [Detalles y pruebas de la fase 6](evaluaciones/FASE6.md).
 
 ## Comparación acústica y rendimiento
 
@@ -478,4 +478,4 @@ de grabaciones aceptadas entre las revisadas abre otra terminal en el proyecto.
 ytdl --performance --output ./downloads
 ```
 
-[Guía de la fase 7 y límites de la comparación](../FASE7.md)
+[Guía de la fase 7 y límites de la comparación](evaluaciones/FASE7.md)

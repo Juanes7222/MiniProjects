@@ -1,6 +1,6 @@
 # Fase 11 · Actividad concurrente en la terminal
 
-[Guía de controles](docs/TERMINAL.md#trabajos-en-paralelo) · [Captura con datos simulados](docs/workers.svg) · [Código del ensayo](tools/benchmark_tui.py)
+[Guía de controles](../TERMINAL.md#trabajos-en-paralelo) · [Captura con datos simulados](../workers.svg) · [Código del ensayo](../../tools/benchmark_tui.py)
 
 **W** permite comprobar qué está avanzando, qué espera y qué falló. **Intro** mantiene la canción seleccionada en primer plano, incluso si termina. La búsqueda, la verificación, la descarga y el posproceso tienen contadores independientes. La inferencia está incluida en búsqueda. Un reintento puede ocupar una plaza sin transferir datos.
 
@@ -18,7 +18,7 @@ Tiempo en milisegundos desde que se programa la pulsación de prueba hasta el pr
 
 Se procesaron las 126 pulsaciones enviadas. Cada lote terminó con 1.962 éxitos y 38 fallos provocados, incluidos en el historial. Se generaron 49 reintentos por lote, además de 42.000 notificaciones de transferencia. Se verificó el resultado individual de todas las solicitudes y el vaciado del registro de trabajos activos y velocidades. El percentil 95 del tiempo de aplicación de eventos fue de 16,5 a 27,3 ms según el lote. Esta última medida excluye el repintado posterior.
 
-[Datos de 128×38](docs/terminal-128x38.json) · [Datos de 80×24](docs/terminal-80x24.json)
+[Datos de 128×38](../terminal-128x38.json) · [Datos de 80×24](../terminal-80x24.json)
 
 ## Método y alcance
 

@@ -1,6 +1,6 @@
 """Measure what decider.serve does to VRAM, per configuration.
 
-Run: python measure_decider.py
+Run: python -m tools.measure_decider
 Not part of the test suite; a bench harness for the bucket decision.
 """
 
@@ -20,7 +20,7 @@ PYTHON = ROOT / ".venv" / "Scripts" / "python.exe"
 MODEL = str(ROOT / "models" / "Mapika--decider-4b@v2")
 PORT = 8021
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ytdl_core import decision_questions as dq  # noqa: E402
 
 

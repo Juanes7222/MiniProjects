@@ -1,6 +1,6 @@
 # Selección de grabaciones v5
 
-12 de diciembre de 2026 · [Diagnóstico de partida](ESTADO_SELECCION.md) · [Resultados por caso](resultados_seleccion_v5.json) · [Regresiones](tests/test_selection_gaps.py)
+12 de diciembre de 2026 · [Diagnóstico de partida](ESTADO_SELECCION.md) · [Resultados por caso](resultados/resultados_seleccion_v5.json) · [Regresiones](../../tests/test_selection_gaps.py)
 
 **Resultado principal.** Kev 4B y Decider 4B seleccionaron [De Gloria en Gloria de *Tú y Yo*](https://www.youtube.com/watch?v=E_ryat31qT8) en los dos órdenes de la búsqueda guardada. Cuando se les ofrecieron cuatro ediciones distintas y faltaba una referencia para decidir, ambos se abstuvieron. Al indicar *Tú y Yo (En Vivo)*, los dos eligieron la publicación esperada.
 
@@ -46,7 +46,7 @@ Los artistas están separados entre entrenamiento (771 solicitudes, 20 artistas)
 | LightGBM | 680/954 | 0,16533 |
 | XGBoost | 680/954 | 0,16537 |
 
-**Decisión de despliegue.** Los tres métodos aprendidos solo mejoran un caso. Los [pesos logísticos experimentales](ranker.catalog.experimental.json) quedan disponibles mediante `--selection-ranker` y desactivados por defecto. El catálogo proporciona etiquetas de edición y duración muy informativas. Antes de activar los pesos hacen falta correcciones humanas de búsquedas reales con covers, homónimos y casos sin respuesta correcta. La cifra sobre 100 del modelo de decisión sigue siendo una puntuación. La calibración del clasificador de catálogo no se extrapola al modelo de decisión.
+**Decisión de despliegue.** Los tres métodos aprendidos solo mejoran un caso. Los [pesos logísticos experimentales](modelos/ranker.catalog.experimental.json) quedan disponibles mediante `--selection-ranker` y desactivados por defecto. El catálogo proporciona etiquetas de edición y duración muy informativas. Antes de activar los pesos hacen falta correcciones humanas de búsquedas reales con covers, homónimos y casos sin respuesta correcta. La cifra sobre 100 del modelo de decisión sigue siendo una puntuación. La calibración del clasificador de catálogo no se extrapola al modelo de decisión.
 
 ## Verificación del código
 
@@ -72,5 +72,5 @@ Con el servidor local correspondiente iniciado, se puede usar `--port` para camb
 Para repetir el entrenamiento se requieren las dependencias opcionales del grupo `comparison`.
 
 ```powershell
-.venv\Scripts\python.exe -X utf8 -m tools.catalog_experiment .pytest_cache/library ranker.catalog.experimental.json
+.venv\Scripts\python.exe -X utf8 -m tools.catalog_experiment .pytest_cache/library docs/evaluaciones/modelos/ranker.catalog.experimental.json
 ```

@@ -1,6 +1,6 @@
 # Fase 4 · Clasificación por solicitud, audio y revisión activa
 
-13 de diciembre de 2026 · [Resultados y métricas](resultados_fase4.json) · [Modelo entrenado](ranker.lambdamart.experimental.json) · [Pruebas](tests/test_phase4.py)
+13 de diciembre de 2026 · [Resultados y métricas](resultados/resultados_fase4.json) · [Modelo entrenado](modelos/ranker.lambdamart.experimental.json) · [Pruebas](../../tests/test_phase4.py)
 
 Las tres funciones se activan por separado. La búsqueda habitual conserva sus reglas y sus vetos. Las pruebas de esta fase usaron el catálogo guardado, inferencia local de audio y muestras generadas para el ensayo. La biblioteca y las listas permanecieron intactas.
 
@@ -24,7 +24,7 @@ En las 11 capturas históricas, el clasificador experimental con la heurística 
 Para probar la clasificación sin descargar canciones, desde la raíz del proyecto en PowerShell se puede ejecutar lo siguiente.
 
 ```powershell
-.venv\Scripts\ytdl.exe --file song.json --dry-run --selection-ranker ranker.lambdamart.experimental.json
+.venv\Scripts\ytdl.exe --file song.json --dry-run --selection-ranker docs/evaluaciones/modelos/ranker.lambdamart.experimental.json
 ```
 
 ## Verificación acústica local
@@ -62,8 +62,8 @@ Las teclas `a` y `x` guardan la aceptación o el rechazo. Para aprender preferen
 Las herramientas de entrenamiento usan el grupo opcional `comparison`. Los comandos de audio usan los pesos locales, FFmpeg y el ejecutable de Chromaprint. El control de voz utiliza las voces Sabina y Zira de Windows.
 
 ```powershell
-python -m tools.train_lambdamart .pytest_cache/library ranker.lambdamart.experimental.json
-python -m tools.evaluate_review .pytest_cache/library ranker.lambdamart.experimental.json review.json
+python -m tools.train_lambdamart .pytest_cache/library docs/evaluaciones/modelos/ranker.lambdamart.experimental.json
+python -m tools.evaluate_review .pytest_cache/library docs/evaluaciones/modelos/ranker.lambdamart.experimental.json review.json
 $models = "$HOME\.cache\ytdl\audio-models"
 .\tools\audio_controls.ps1 -Directory .pytest_cache/audio-controls
 .venv\Scripts\python.exe -m tools.evaluate_acoustic .pytest_cache/audio-controls $models audio.json --audio-python "$models\venv\Scripts\python.exe"

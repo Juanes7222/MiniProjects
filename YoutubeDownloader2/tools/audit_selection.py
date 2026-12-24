@@ -24,7 +24,13 @@ from ytdl_core.scorer import rank_results
 from ytdl_core.utils import normalize_title
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("abuela.json", "song.json", "song2.json", "song3.json", "song4.json")
+FILES = (
+    "playlists/abuela.json",
+    "song.json",
+    "playlists/song2.json",
+    "playlists/song3.json",
+    "playlists/song4.json",
+)
 CFG = Config()
 
 

@@ -1,6 +1,6 @@
 # Tercera fase · Recuperación, aprendizaje y evaluación
 
-13 de diciembre de 2026 · [Mediciones](resultados_fase3.json) · [Pesos experimentales](ranker.duration.experimental.json) · [Pruebas](tests/test_phase3.py)
+13 de diciembre de 2026 · [Mediciones](resultados/resultados_fase3.json) · [Pesos experimentales](modelos/ranker.duration.experimental.json) · [Pruebas](../../tests/test_phase3.py)
 
 ## Cambios activos
 
@@ -36,7 +36,7 @@ Una puntuación Brier menor indica menor error cuadrático medio de las probabil
 | Variación de hasta 10 s | 627 | 604 |
 | Sin duración | 447 | 447 |
 
-La duración exacta aporta una pista excepcionalmente fuerte porque procede de la misma ficha que la etiqueta. Al aumentar el error, la regresión pierde 23 aciertos frente a la heurística. **Los pesos aprendidos quedan desactivados por defecto**. La regresión se puede probar con `--selection-ranker ranker.duration.experimental.json`. Los árboles se evaluaron en el experimento. Aún falta una muestra independiente con correcciones de usuarios y referencias de duración externas.
+La duración exacta aporta una pista excepcionalmente fuerte porque procede de la misma ficha que la etiqueta. Al aumentar el error, la regresión pierde 23 aciertos frente a la heurística. **Los pesos aprendidos quedan desactivados por defecto**. La regresión se puede probar con `--selection-ranker docs/evaluaciones/modelos/ranker.duration.experimental.json`. Los árboles se evaluaron en el experimento. Aún falta una muestra independiente con correcciones de usuarios y referencias de duración externas.
 
 ## Decider y Kev locales
 
@@ -68,7 +68,7 @@ Las herramientas de entrenamiento usan el grupo opcional `comparison`. Los coman
 ```powershell
 python -m tools.artist_index .pytest_cache/library artist-index.local.json
 python -m tools.recovery_trial .pytest_cache/library artist-index.local.json recuperacion.json
-python -m tools.catalog_experiment .pytest_cache/library ranker.duration.experimental.json --jitter
+python -m tools.catalog_experiment .pytest_cache/library docs/evaluaciones/modelos/ranker.duration.experimental.json --jitter
 python -m tools.phase3_manifest .pytest_cache/live.json .pytest_cache/library artist-index.local.json casos.json
 python -m tools.benchmark_recordings decider.json --frozen casos.json --provider decider
 python -m tools.benchmark_recordings kev.json --frozen casos.json --provider kev

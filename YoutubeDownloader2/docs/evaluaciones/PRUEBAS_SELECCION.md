@@ -1,10 +1,10 @@
 # Evaluación de la selección de grabaciones
 
-12 de diciembre de 2026 · [Auditoría anterior](REVISION_SELECCION.md) · [Casos de regresión](tests/selection_cases.json)
+12 de diciembre de 2026 · [Auditoría anterior](REVISION_SELECCION.md) · [Casos de regresión](../../tests/selection_cases.json)
 
 **Marcos Witt, «De Gloria En Gloria».** El selector eligió [la publicación de *Tú y Yo*](https://www.youtube.com/watch?v=E_ryat31qT8) con los candidatos en ambos órdenes, sin fijar un ganador. Al ofrecerle únicamente [la descarga reportada](https://www.youtube.com/watch?v=0O2XfbxNIPc), se abstuvo. El título español de ese video solo aparece como alias. Durante la integración también apareció una instrumental con título exacto (`weT0GESfRbk`). La comprobación del álbum ahora detecta ese caso.
 
-La [regla del proyecto](selection-rules.json) conserva el rechazo del usuario para esa petición. Las pruebas anteriores funcionan también sin cargarla. En la evaluación consideré aceptables tanto la edición en vivo de *Tú y Yo* como su remasterización (`4iUEq3VOHos`), con preferencia por la primera. La atribución de la voz y la edición deseada siguen sujetas a confirmación auditiva. Comprobé los hashes de los once MP3 contra el historial después de las pruebas. Los once coincidieron.
+La [regla del proyecto](../../selection-rules.json) conserva el rechazo del usuario para esa petición. Las pruebas anteriores funcionan también sin cargarla. En la evaluación consideré aceptables tanto la edición en vivo de *Tú y Yo* como su remasterización (`4iUEq3VOHos`), con preferencia por la primera. La atribución de la voz y la edición deseada siguen sujetas a confirmación auditiva. Comprobé los hashes de los once MP3 contra el historial después de las pruebas. Los once coincidieron.
 
 ## Resultados de dos búsquedas
 

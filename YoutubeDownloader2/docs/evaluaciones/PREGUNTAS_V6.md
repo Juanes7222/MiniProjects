@@ -1,14 +1,14 @@
 # Segunda fase · Preguntas para identificar una grabación
 
-13 de diciembre de 2026 · [Resultados por caso](resultados_preguntas_v6.json) · [Pruebas](tests/test_recording_questions.py) · [Primera fase](SELECCION_V5.md)
+13 de diciembre de 2026 · [Resultados por caso](resultados/resultados_preguntas_v6.json) · [Pruebas](../../tests/test_recording_questions.py) · [Primera fase](SELECCION_V5.md)
 
 **Decider y Kev eligieron la publicación de [«De Gloria en Gloria» de Marcos Witt en *Tú y Yo (En Vivo)*](https://www.youtube.com/watch?v=E_ryat31qT8)** al reproducir la búsqueda guardada en ambos órdenes. Con varias ediciones incompatibles y sin datos para distinguirlas, los dos dejaron la decisión en revisión. Al indicar el álbum, ambos eligieron la publicación esperada.
 
 ## Qué cambió
 
-El selector pregunta siempre por el título principal y por el papel del artista. Para decidir si el título coincide, el modelo recibe el título y sus alias. Para distinguir al intérprete de un compositor o invitado, recibe los créditos y el canal. El [extractor de evidencia](ytdl_core/question_evidence.py) busca hasta tres fragmentos relevantes por pregunta entre los primeros 8.192 caracteres de la descripción y limita cada nota a 360 caracteres. Así puede recuperar un crédito situado después de una introducción larga.
+El selector pregunta siempre por el título principal y por el papel del artista. Para decidir si el título coincide, el modelo recibe el título y sus alias. Para distinguir al intérprete de un compositor o invitado, recibe los créditos y el canal. El [extractor de evidencia](../../ytdl_core/question_evidence.py) busca hasta tres fragmentos relevantes por pregunta entre los primeros 8.192 caracteres de la descripción y limita cada nota a 360 caracteres. Así puede recuperar un crédito situado después de una introducción larga.
 
-El [selector v6](ytdl_core/recording.py) añade preguntas según los indicios disponibles.
+El [selector v6](../../ytdl_core/recording.py) añade preguntas según los indicios disponibles.
 
 | Indicio | Pregunta que debe resolver |
 |---|---|

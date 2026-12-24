@@ -45,7 +45,7 @@ def find_fpcalc() -> str | None:
 
     Checks ``PATH`` first, then the directories a checkout would plausibly have
     dropped the binary in. The second check is not a convenience: a bundled
-    ``fpcalc.exe`` sitting in the project root is invisible to ``shutil.which``,
+    ``fpcalc.exe`` sitting in ``tools/`` is invisible to ``shutil.which``,
     so without it the whole verification stage silently disables itself. That
     failure is invisible by construction -- there is no AcoustID key to be
     refused, no fingerprint cache to miss, and every result still comes back

@@ -1,6 +1,6 @@
 # Fase 7 · Comparación acústica y rendimiento
 
-13 de diciembre de 2026 · [Mediciones](resultados_fase7.json) · [Pruebas de audio](resultados_fase7_audio.json) · [Regresiones](tests/test_phase7.py)
+13 de diciembre de 2026 · [Mediciones](resultados/resultados_fase7.json) · [Pruebas de audio](resultados/resultados_fase7_audio.json) · [Regresiones](../../tests/test_phase7.py)
 
 ## Comparar grabaciones
 

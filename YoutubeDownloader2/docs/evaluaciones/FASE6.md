@@ -1,6 +1,6 @@
 # Fase 6 · Búsqueda, selección y revisión de grabaciones
 
-13 de diciembre de 2026 · [Guía de terminal](docs/TERMINAL.md) · [Pruebas de regresión](tests/test_phase6.py)
+13 de diciembre de 2026 · [Guía de terminal](../TERMINAL.md) · [Pruebas de regresión](../../tests/test_phase6.py)
 
 ## Qué puedes comprobar en la terminal
 
@@ -57,7 +57,7 @@ medio. Para probar este flujo se usaron archivos temporales.
 
 ## Resultados con los modelos locales
 
-[Comparación completa](resultados_fase6.json) · [Búsquedas nuevas](resultados_fase6_busqueda.json)
+[Comparación completa](resultados/resultados_fase6.json) · [Búsquedas nuevas](resultados/resultados_fase6_busqueda.json)
 
 Se reutilizó el mismo manifiesto congelado de 205 solicitudes de la fase 3.
 Los 194 controles incluyen 87 solicitudes con el álbum esperado, 87 con otra

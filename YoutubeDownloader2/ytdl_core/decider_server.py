@@ -79,7 +79,7 @@ _TRITON_WINDOWS_SERIES = {(2, 7): "3.3", (2, 8): "3.4", (2, 9): "3.5"}
 # up to 8192, 6 batch buckets up to 32) capture 89 CUDA graphs at start-up, about
 # 25 GB of reserved VRAM, which on a 16 GB card silently spills into shared
 # memory and costs ~4 minutes of start-up. With one request in flight and short
-# states, only the (1, small T) cells matter -- measure_decider.py calls that
+# states, only the (1, small T) cells matter -- tools/measure_decider.py calls that
 # shape "b1-short" -- so that is what we ask for unless the operator overrides.
 DEFAULT_GRAPH_T_BUCKETS = "64,128,256,512,1024"
 DEFAULT_GRAPH_B_BUCKETS = "1"
