@@ -195,6 +195,13 @@ def test_live_failed_choice_runs_alongside_batch(tmp_path, monkeypatch, route):
                     await pilot.click("#pickB")
                 else:
                     await pilot.press({"history": "b", "enter": "enter"}.get(route, "a"))
+                assert isinstance(app.screen, Compare) and not calls
+                if route == "inspector":
+                    await pilot.press("ctrl+d")
+                else:
+                    await pilot.press("r")
+                    assert not calls
+                    await pilot.click("#yes")
                 await pilot.pause(0.35)
                 assert app.screen is app.home and app.running != late
                 assert fetching.is_set(), app.queue[PAIR]

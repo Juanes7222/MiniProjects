@@ -17,8 +17,9 @@ from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.theme import Theme
-from textual.widgets import Button, DataTable, Footer, Input, RichLog, Static
+from textual.widgets import Button, DataTable, Input, RichLog, Static, OptionList
 
+from ..active_review import priority
 from ..state import PRESENT_STATUSES
 from ..utils import normalize_title, sanitize_filename
 from .review import _play_clip, _stop_player
@@ -28,21 +29,21 @@ from .tui_events import Pair, TerminalEvents, failure_code, plain
 from .tui_workers import FILTER_WAIT, VIEWS as WORKER_VIEWS, Workers, Throughput, clock
 from .tui_session import History, Monitor, feedback, library, run_batch
 
-VIEWS = ("Descargas", "Revisión", "Biblioteca", "Historial", "Ajustes")
+VIEWS = ("Descargas", "Revisar grabaciones", "Biblioteca", "Historial", "Ajustes")
 FILTERS = ("Todas", "En curso", "Con alertas", "Fallidas", "Completadas", "En espera o sin avance")
 HELP = """1–5     Cambiar de vista
-6       Abrir pendientes de la auditoría
+6       Solicitudes pendientes de la auditoría
 ↑ ↓     Elegir canción    ·    Tab cambia el foco
 /       Buscar por título, artista, fuente o estado
 W       Todas → En curso → En espera o sin avance → Fallidas
-F       Alternar filtro en la cola
+F       Cambiar filtro en Descargas o Revisar grabaciones
 ⚠       Alerta sobre la grabación · Estado indica qué ocurrió con el archivo
 Intro   Ampliar el detalle    ·    Esc vuelve o limpia
 [ ]     Comparar candidatos    ·    ↑ ↓ desplazan el detalle
 C       Comparación A/B, escuchar, buscar y elegir
-E       Ver fallidas · [ ] explorar · A descargar la resaltada
+E       Ver fallidas · [ ] explorar · A elegir la resaltada
         C abre la lista · ↑ ↓ cambiar A · 1/2 oír · S buscar más
-        Intro o A descarga A · B descarga B sin detener el lote
+        Intro selecciona · R confirmar · Ctrl+D descarga directa
 < >     Ajustar el ancho del detalle
 Z       Ampliar tabla    ·    M modo simple    ·    T tema
 El panel indica ocupados/límite, plazas libres, cola y tiempo
@@ -51,7 +52,10 @@ El signo + indica espera media antes de entrar a la etapa.
 P       Pausar la entrada de nuevas canciones
 R       Reintentar una descarga fallida sin reemplazar
 L       Escuchar o detener un fragmento del archivo local
-A / X   Aceptar o rechazar en Revisión con confirmación
+A / X   Aceptar o rechazar en Revisión
+S / U   Aplazar o retomar / deshacer la última decisión
+V       Revisión rápida sin confirmación · O escucha automática
+G       Mostrar u ocultar el registro de actividad
 F5      Actualizar la biblioteca una vez finalizado el lote
 Ctrl+P  Paleta de comandos    ·    Q salir
 
@@ -84,6 +88,31 @@ class Dialog(ModalScreen[bool]):
         self.dismiss(event.button.id == "yes")
 
 
+class Reasons(ModalScreen[str | None]):
+    BINDINGS = [("escape", "back", "Volver")]
+    DEFAULT_CSS = """
+    Reasons {align:center middle; background:$background 70%;}
+    Reasons OptionList {width:75%; height:auto; max-height:80%; border:round $accent;}
+    """
+
+    def __init__(self, reasons):
+        super().__init__()
+        self.reasons = reasons
+
+    def compose(self):
+        options = OptionList(
+            *(Text(f"{reason} ({count})") for reason, count in self.reasons.items())
+        )
+        options.border_title = "Motivo de revisión · Esc volver"
+        yield options
+
+    def action_back(self):
+        self.dismiss(None)
+
+    def on_option_list_option_selected(self, event):
+        self.dismiss(list(self.reasons)[event.option_index])
+
+
 class Dashboard(App[None]):
     TITLE = "YTDL"
     BINDINGS: ClassVar[list[BindingType]] = [
@@ -107,6 +136,11 @@ class Dashboard(App[None]):
                 ("a", "judge(True)"),
                 ("x", "judge(False)"),
                 ("f5", "reload"),
+                ("s", "defer"),
+                ("u", "undo"),
+                ("v", "fast"),
+                ("o", "autoplay"),
+                ("g", "activity"),
                 ("left_square_bracket", "candidate(-1)"),
                 ("right_square_bracket", "candidate(1)"),
                 ("less_than_sign", "width(-5)"),
@@ -139,7 +173,7 @@ class Dashboard(App[None]):
     #left { width:1fr; overflow:hidden; }
     #inspect { width:40%; padding:0 1; }
     #text, #options {height:auto;}
-    DataTable {height:1fr; width:100%; background:$surface;}
+    #left DataTable {height:1fr; width:100%; background:$surface;}
     DataTable > .datatable--header { background:$panel; color:$text-muted; text-style:bold; }
     DataTable > .datatable--cursor { background:$primary 32%; color:$text; text-style:bold; }
     DataTable:focus > .datatable--cursor { background:$primary 50%; color:$text; }
@@ -149,7 +183,15 @@ class Dashboard(App[None]):
     #log {height:6; margin:0 1; padding:0 1;}
     #settings { display:none; width:100%; padding:1 2; }
     #actions {height:1; margin:0 1; }
-    Footer {height:1;}
+    #filters {height:1; margin:0 1;}
+    #filters Button, #actions Button, #tabs Button {padding:0; text-wrap:nowrap;}
+    #filters Button {width:1fr;}
+    #actions Button {width:auto; padding:0 1; color:$text;}
+    #actions {align-horizontal:center;}
+    #actions Button:hover, #actions Button:focus {background:$primary;}
+    #actions .primary {color:$accent; text-style:bold;}
+    #actions .danger {color:$error;}
+    #progress {margin:0 2; height:1; color:$accent;}
     Dialog {align:center middle; background:$background 70%;}
     #dialog {width:70; max-width:96%; height:auto; max-height:90%; background:$surface; padding:1 2; border:round $accent;}
     #dialog VerticalScroll {height:auto; max-height:65vh;}
@@ -228,6 +270,19 @@ class Dashboard(App[None]):
         self.failure = ""
         self.size_key = (0, 0)
         self.initialized = False
+        self.contexts: dict[int, tuple] = {}
+        self.trail: list[int] = []
+        self.review_filter = 0
+        self.review_reason = ""
+        self.deferred: set[Pair] = set()
+        self.fast = self.autoplay = False
+        self.undo = None
+        self.last_actions = ()
+        self.last_review = ""
+        self.filter_labels = ()
+        self.review_done: set[Pair] = set()
+        self.log_mode = None
+        self.has_warning = False
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="top"):
@@ -237,7 +292,11 @@ class Dashboard(App[None]):
             for i, name in enumerate(VIEWS, 1):
                 yield Button(f"{i}  {name}", id=f"tab{i}")
             yield Button("6 Pendientes", id="pending-tab")
+        yield Static(id="progress")
         yield Static(id="summary")
+        with Horizontal(id="filters"):
+            for i in range(len(FILTERS)):
+                yield Button(id=f"filter-{i}")
         yield Static(id="workers")
         with Horizontal(id="body"):
             with Vertical(id="left"):
@@ -251,21 +310,41 @@ class Dashboard(App[None]):
                 yield Static(id="options")
         yield RichLog(id="log", highlight=False, markup=False, max_lines=500, wrap=False)
         with Horizontal(id="actions"):
-            for name, key in (
-                ("C Comparar", "compare"),
-                ("Detalle", "detail"),
-                ("‹ Anterior", "prev"),
-                ("Siguiente ›", "next"),
-                ("A Aceptar", "accept"),
-                ("X Rechazar", "reject"),
-                ("M Simple", "simple"),
-                ("T Tema", "theme"),
+            for name in (
+                "detail",
+                "compare",
+                "listen",
+                "accept",
+                "reject",
+                "defer",
+                "undo",
+                "retry",
+                "pause",
+                "fast",
+                "autoplay",
+                "find",
+                "prev",
+                "next",
+                "simple",
+                "themes",
+                "activity",
+                "guide",
+                "leave",
             ):
-                yield Button(name, id=key)
-        yield Footer()
+                yield Button(
+                    id=name,
+                    classes="primary"
+                    if name in ("accept", "retry")
+                    else "danger"
+                    if name == "reject"
+                    else "",
+                )
 
     def on_mount(self):
         self.home = self.screen
+        self.actions = {b.id: b for b in self.query("#actions Button")}
+        self.filters = list(self.query("#filters Button"))
+        self.tabs = list(self.query("#tabs Button"))
         self.summary_widget = self.query_one("#summary", Static)
         self.resources_widget = self.query_one("#resources", Static)
         self.panel = self.query_one("#workers", Static)
@@ -280,11 +359,11 @@ class Dashboard(App[None]):
         self.content = self.query_one("#text", Static)
         self.logbox = self.query_one(RichLog)
         self.logbox.border_title = "Actividad"
-        self.logbox.border_subtitle = "Ctrl+P  Comandos"
+        self.logbox.border_subtitle = "G Ocultar · Ctrl+P Comandos"
         self.home.query_one("#settings").border_title = "Preferencias de la biblioteca"
         self.initialized = True
         self.reload_records()
-        self.action_view(self.view)
+        self.action_view(self.view, back=True)
         self.set_interval(0.09, self.drain)
         self.set_interval(1, self.tick)
         self.tick()
@@ -295,7 +374,9 @@ class Dashboard(App[None]):
             if self.mode == "Descarga":
                 try:
                     self.history.begin(
-                        self.queue, self.args.format, getattr(self.args, "resume_session", None),
+                        self.queue,
+                        self.args.format,
+                        getattr(self.args, "resume_session", None),
                         rules=self.config.SELECTION_RULES,
                     )
                 except ValueError as exc:
@@ -333,12 +414,30 @@ class Dashboard(App[None]):
         line.append(plain(message), "yellow" if warn else "")
         if display:
             self.logbox.write(line)
+            if warn and not self.has_warning:
+                self.has_warning = True
+                self.show_activity()
         if persist and self.log_file:
             try:
                 print(line.plain, file=self.log_file, flush=True)
             except OSError:
                 self.log_file = None
                 self.notify("Error al escribir el registro", severity="error")
+
+    def show_activity(self):
+        requested = self.has_warning if self.log_mode is None else self.log_mode
+        self.logbox.display = (
+            requested
+            and self.size.height >= 25
+            and not (self.simple or self.expanded or self.zoom or self.view == 5)
+        )
+
+    def action_activity(self):
+        if self.view != 5:
+            self.log_mode = not self.logbox.display
+            self.show_activity()
+            if self.log_mode and not self.logbox.display:
+                self.notify("El registro requiere 25 filas y la vista avanzada sin ampliar")
 
     def tick(self):
         if not self.summary_widget.is_attached:
@@ -348,9 +447,10 @@ class Dashboard(App[None]):
         if self.running:
             self.refresh_jobs(set(self.work.jobs), timer=True)
         self.rate.append(min(7, int(sum(self.speed.values()) / 524288)))
-        graph = "".join("▁▂▃▄▅▆▇█"[n] for n in self.rate)
         self.resources = self.monitor.sample()
-        if self.size.width >= 105 and not self.simple:
+        if self.size.width < 105 or self.view != 1:
+            self.resources = "   ".join(self.resources.split("   ")[:2])
+        elif not self.simple and self.running:
             inference = [
                 r["stage_ms"]["inference"]
                 for r in self.queue.values()
@@ -358,13 +458,7 @@ class Dashboard(App[None]):
             ]
             if inference:
                 self.resources += f"   IA {sum(inference) / len(inference):.0f} ms"
-            self.resources += f"   {graph}  {sum(self.speed.values()) / 2**20:.1f} MiB/s"
-        if self.size.width < 105 or len(self.resources) > self.size.width - 30:
-            parts = self.resources.split("   ")[:3]
-            speed = f"{sum(self.speed.values()) / 2**20:.1f} MiB/s"
-            while parts and len("   ".join([*parts, speed])) > self.size.width - 28:
-                parts.pop()
-            self.resources = "   ".join([*parts, speed])
+            self.resources += "  " + "".join("▁▂▃▄▅▆▇█"[n] for n in self.rate)
         self.resources_widget.update(
             Text(self.resources if not self.simple else "", no_wrap=True, overflow="ellipsis")
         )
@@ -415,8 +509,164 @@ class Dashboard(App[None]):
             )
         self.panel.update(panel)
 
+    def update_controls(self):
+        key = self.selected()
+        row = self.item(key)[1] if key and self.view != 5 else {}
+        review = self.view == 2
+        editable = review and not (self.running or self.args.dry_run or self.args.verify)
+        local = bool(row.get("file_path")) and self.view != 4
+        labels = {}
+        if self.view == 5:
+            labels.update(simple="M Avanzado" if self.simple else "M Simple", themes="T Tema")
+        elif self.search.has_focus:
+            labels.update(detail="Intro Tabla", find="Esc Limpiar")
+        else:
+            if key:
+                labels.update(
+                    detail="Esc Volver" if self.expanded else "↵ Detalle", compare="C A/B"
+                )
+                if local and (not review or self.pending[key]["path"]):
+                    labels["listen"] = "L Parar" if self.playing == key else "L Oír"
+                if editable and self.pending[key]["path"]:
+                    labels.update(accept="A Aceptar", reject="X Rechazar")
+                if editable:
+                    labels["defer"] = "S Retomar" if key in self.deferred else "S Aplazar"
+                if (
+                    self.view == 1
+                    and not (self.args.verify or self.args.review or self.running)
+                    and row.get("status") in ("failed", "unmatched")
+                ):
+                    labels["retry"] = "R Reintentar"
+                if (
+                    self.view in (1, 4)
+                    and self.inspector.display
+                    and self.inspector.border_subtitle
+                    and "CANDIDATOS " in str(self.content.content)
+                ):
+                    labels.update(prev="[ Ant.", next="] Sig.")
+            if editable:
+                if self.undo:
+                    labels["undo"] = "U Deshacer"
+                labels["fast"] = "V Normal" if self.fast else "V Rápida"
+                labels["autoplay"] = "O Auto ✓" if self.autoplay else "O Auto"
+            if self.running and not self.closing:
+                labels["pause"] = "P Pausa" if self.sink.ready.is_set() else "P Reanudar"
+            if not self.expanded:
+                labels["find"] = "/ Buscar"
+        if (
+            self.size.height >= 25
+            and self.view != 5
+            and not (self.simple or self.zoom or self.expanded)
+        ):
+            labels["activity"] = "G Registro"
+        labels.update(guide="? Ayuda", leave="Q Salir")
+        signature = (self.size.width, tuple(labels.items()))
+        if signature == self.last_actions:
+            return
+        self.last_actions = signature
+        space = self.size.width - 2
+        visible = {}
+        for name in (
+            "guide",
+            "leave",
+            "undo",
+            "accept",
+            "reject",
+            "pause",
+            "retry",
+            "listen",
+            "compare",
+            "detail",
+            "defer",
+            "find",
+            "fast",
+            "autoplay",
+            "prev",
+            "next",
+            "simple",
+            "themes",
+            "activity",
+        ):
+            if name in labels and len(labels[name]) + 2 <= space:
+                visible[name] = labels[name]
+                space -= len(labels[name]) + 2
+        for name, button in self.actions.items():
+            button.display = name in visible
+            if button.display:
+                button.styles.width = len(visible[name]) + 2
+                button.label = Text(visible[name])
+
+    def update_filters(self):
+        width = self.size.width
+        alerts = sum(bool(c["suspect"]) for c in self.pending.values())
+        names = ["Descargas", "Revisar", "Biblioteca", "Historial", "Ajustes", "Solicitudes"]
+        if width < 96:
+            names = ["Desc.", "Revisar", "Bibl.", "Hist.", "Ajustes", "Solic."]
+        elif width >= 150:
+            names[1] = "Revisar grabaciones"
+            names[5] = "Solicitudes pendientes"
+        for i, (tab, name) in enumerate(zip(self.tabs, names), 1):
+            count = {
+                1: len(self.queue),
+                2: len(self.pending),
+                3: len(self.records),
+                4: len(self.past),
+            }.get(i)
+            label = f"{i} {name}"
+            if count is not None and len(label) + len(str(count)) + 3 <= (width - 2) // 6:
+                label += f" ({count})"
+            if str(tab.label) != label:
+                tab.label = label
+            tab.set_class(i == self.view, "current")
+        bar = self.home.query_one("#filters")
+        bar.display = self.view in (1, 2) and not (self.expanded or self.zoom)
+        if not bar.display:
+            return
+        if self.view == 1:
+            totals = [len(self.queue), 0, 0, 0, 0, 0]
+            now = time.monotonic()
+            for pair, row in self.queue.items():
+                status = row.get("status")
+                totals[2] += bool(
+                    (self.args.dry_run and status == "unmatched")
+                    or self.has_recording_alert(pair, row)
+                )
+                totals[3] += status == "failed"
+                totals[4] += status in (*PRESENT_STATUSES, "preview")
+            for job in self.work.jobs.values():
+                totals[1] += not job.wait
+                totals[5] += job.waiting(now)
+            titles = ("Todas", "En curso", "Alertas", "Fallidas", "Listas", "Espera")
+            current = self.filter_index
+        else:
+            totals = [
+                len(self.pending),
+                alerts,
+                len(self.pending) - alerts,
+                len(self.deferred & self.pending.keys()),
+                None,
+            ]
+            titles = ("Todas", "Alertas", "Opcionales", "Aplazadas", "Motivo")
+            current = self.review_filter
+        signature = (width, titles, tuple(totals), current)
+        if self.filter_labels == signature:
+            return
+        self.filter_labels = signature
+        for i, button in enumerate(self.filters):
+            button.display = i < len(titles)
+            if button.display:
+                value = f" {totals[i]}" if totals[i] is not None else " ▾"
+                room = (width - 2) // len(titles) - len(value)
+                title = titles[i]
+                button.label = (
+                    title if len(title) <= room else title[: max(1, room - 1)] + "."
+                ) + value
+                button.set_class(i == current, "current")
+
     def summary(self):
         self.worker_panel()
+        self.update_controls()
+        self.update_filters()
         counts = Counter(r.get("status") for r in self.queue.values())
         total = len(self.queue)
         done = sum(
@@ -446,13 +696,7 @@ class Dashboard(App[None]):
                 "dim",
             )
         else:
-            bar.append(f"{state}  ", "bold " + accent if not self.failure else "bold red")
-            if self.size.width >= 120:
-                width = 17
-                n = int(width * done / max(1, total))
-                bar.append("━" * n, accent)
-                bar.append("─" * (width - n), "dim")
-            bar.append(f"  {done}/{total}   {elapsed // 60:02d}:{elapsed % 60:02d}   ")
+            bar.append(f"{elapsed // 60:02d}:{elapsed % 60:02d}   ")
             if self.size.width >= 70 and not self.args.dry_run:
                 saved = counts["downloaded"] + counts["verified"]
                 bar.append(f"{saved} {'comprobadas' if self.args.verify else 'guardadas'}   ")
@@ -471,7 +715,9 @@ class Dashboard(App[None]):
                     row.get("status") in PRESENT_STATUSES and self.has_recording_alert(pair, row)
                     for pair, row in self.queue.items()
                 )
-                bar.append(f"{'⚠ ' if alerts else ''}{alerts} con alertas", "yellow" if alerts else "dim")
+                bar.append(
+                    f"{'⚠ ' if alerts else ''}{alerts} con alertas", "yellow" if alerts else "dim"
+                )
 
             def extra(message, style="dim"):
                 if bar.cell_len + len(message) + 3 <= self.size.width - 2:
@@ -483,6 +729,17 @@ class Dashboard(App[None]):
                     extra(f"{denied} HTTP 403", "bold yellow")
                 if self.mode == "Descarga":
                     extra("E Ver", accent)
+            if not self.args.dry_run and self.size.width >= 95:
+                extra(f"{counts['skipped']} omitidas")
+        progress = self.home.query_one("#progress", Static)
+        progress.display = self.view in (1, 2)
+        if self.view == 2:
+            total = len(self.pending.keys() | self.review_done)
+            done = len(self.review_done)
+            state = "Rápida" if self.fast else "Revisión"
+            suffix = " · Auto" if self.autoplay else ""
+        else:
+            suffix = ""
             if self.running:
                 eta = self.throughput.estimate(
                     time.monotonic(),
@@ -490,10 +747,27 @@ class Dashboard(App[None]):
                     total - done,
                     not self.sink.ready.is_set(),
                 )
-                if eta and self.size.width >= 75:
-                    extra(f"~{eta}")
-            if not self.args.dry_run and self.size.width >= 95:
-                extra(f"{counts['skipped']} omitidas")
+                suffix = f"  {sum(self.speed.values()) / 2**20:.1f} MiB/s" + (
+                    f"  ~{eta}" if eta else ""
+                )
+        if progress.display:
+            size = max(4, min(38, self.size.width - 45 - len(suffix)))
+            ratio = done / max(total, 1)
+            filled = int(ratio * size)
+            meter = Text(f"{state}  ", style="bold", no_wrap=True, overflow="ellipsis")
+            meter.append("━" * filled).append("─" * (size - filled), "dim")
+            meter.append(f"  {ratio:.0%}  {done}/{total}{suffix}")
+            if self.view == 2 and self.last_review:
+                meter.append("  " + plain(self.last_review))
+            progress.update(meter)
+        if self.view in (3, 4, 5):
+            bar = Text(
+                {
+                    3: f"Biblioteca · {len(self.records)} grabaciones",
+                    4: f"Historial · {len(self.past)} decisiones",
+                    5: "Preferencias de la biblioteca",
+                }[self.view]
+            )
         if self.playing:
             bar.append(f"   ♫ {plain(self.playing[1])}", accent)
         self.summary_widget.update(bar)
@@ -688,18 +962,33 @@ class Dashboard(App[None]):
             return bool(row.get("decision_needs_review"))
         if self.view == 1 and status not in PRESENT_STATUSES:
             return False
-        audit = self.pending.get(pair, {}).get("audit") if self.view in (2, 3) or not self.running else None
+        audit = (
+            self.pending.get(pair, {}).get("audit")
+            if self.view in (2, 3) or not self.running
+            else None
+        )
         return recording_alert(row, audit)
 
     def visible(self, key):
         pair, row = self.item(key)
+        if self.view == 2:
+            candidate = self.pending[key]
+            if self.review_filter == 1 and not candidate["suspect"]:
+                return False
+            if self.review_filter == 2 and candidate["suspect"]:
+                return False
+            if self.review_filter == 3 and key not in self.deferred:
+                return False
+            if self.review_filter == 4 and self.review_reason not in self.review_reasons(candidate):
+                return False
         if self.view == 1 and self.filter_index:
             status = row.get("status")
             job = self.work.jobs.get(pair)
             if not (
                 False,
                 job and not job.wait,
-                (self.args.dry_run and status == "unmatched") or self.has_recording_alert(pair, row),
+                (self.args.dry_run and status == "unmatched")
+                or self.has_recording_alert(pair, row),
                 status == "failed",
                 status in (*PRESENT_STATUSES, "preview"),
                 job and job.waiting(time.monotonic()),
@@ -721,6 +1010,12 @@ class Dashboard(App[None]):
         state = label(row)
         color = ""
         job = self.work.jobs.get(pair) if self.view == 1 else None
+        if col == "track":
+            title = Text(plain(pair[1]), no_wrap=True)
+            artist = Text(plain(pair[0]), "dim", no_wrap=True)
+            for part in (title, artist):
+                part.truncate(self.cols[col], overflow="ellipsis")
+            return title.append("\n").append_text(artist)
         if col == "state":
             alert = self.view in (1, 2, 3) and self.has_recording_alert(pair, row)
             missing = self.view in (2, 3) and file_missing(self.pending.get(pair, {}).get("audit"))
@@ -779,6 +1074,8 @@ class Dashboard(App[None]):
         if self.view == 1 and self.filter_index in (1, FILTER_WAIT):
             data = self.work.jobs
         self.keys = [key for key in data if self.visible(key)]
+        if self.view == 2:
+            self.keys.sort(key=lambda key: key in self.deferred)
         self.positions = {key: i for i, key in enumerate(self.keys)}
         width = self.size.width - 9
         if self.inspector.display and not self.expanded:
@@ -792,9 +1089,13 @@ class Dashboard(App[None]):
             self.cols["source"] = 12
         self.cols["state"] = min(15, max(11, width // 4))
         room = max(18, width - sum(self.cols.values()) - 2 * (len(self.cols) + 2))
-        self.cols["artist"] = int(room * 0.45)
-        self.cols["song"] = room - self.cols["artist"]
+        if room < 35:
+            self.cols["track"] = room + 2
+        else:
+            self.cols["artist"] = int(room * 0.45)
+            self.cols["song"] = room - self.cols["artist"]
         titles = {
+            "track": "Canción / artista",
             "date": "Fecha",
             "time": "Tiempo",
             "source": "Acción" if self.view == 4 else "Fuente",
@@ -810,7 +1111,11 @@ class Dashboard(App[None]):
             for col, w in self.cols.items():
                 self.table.add_column(titles[col], key=col, width=w)
             for i, key in enumerate(self.keys):
-                self.table.add_row(*(self.cell(key, c) for c in self.cols), key=str(i))
+                self.table.add_row(
+                    *(self.cell(key, c) for c in self.cols),
+                    key=str(i),
+                    height=2 if "track" in self.cols else 1,
+                )
             if big and not use_subset:
                 self.cached_layout = layout
         title = (
@@ -818,6 +1123,8 @@ class Dashboard(App[None]):
             if self.view == 1 and self.filter_index
             else VIEWS[self.view - 1]
         )
+        if self.view == 2 and self.review_filter == 4:
+            title = self.review_reason
         self.left.border_title = f"{title}   {len(self.keys)}"
         self.left.border_subtitle = (
             ("W Trabajos" if self.running else FILTERS[self.filter_index])
@@ -831,7 +1138,7 @@ class Dashboard(App[None]):
             "Sin fallos pendientes · E para volver"
             if self.view == 1 and self.filter_index == 3 and not self.search_text
             else "Sin coincidencias"
-            if self.search_text or self.filter_index
+            if self.search_text or self.filter_index or (self.view == 2 and self.review_filter)
             else ("Cola vacía", "Sin pendientes", "Sin registros", "Sin actividad guardada")[
                 self.view - 1
             ]
@@ -845,6 +1152,8 @@ class Dashboard(App[None]):
                 row=self.positions.get(old, min(idx, len(self.keys) - 1)), animate=False
             )
         self.render_detail()
+        self.update_controls()
+        self.update_filters()
 
     def render_detail(self):
         key = self.selected()
@@ -874,7 +1183,7 @@ class Dashboard(App[None]):
             candidates = self.choices.get(pair, []) if self.view == 1 else []
         if self.can_choose(pair, row):
             self.inspector.border_subtitle = (
-                "A Descargar · C Comparar" if candidates else "C Elegir grabación"
+                "A Elegir · C Comparar" if candidates else "C Elegir grabación"
             )
         self.choice = min(self.choice, max(0, len(candidates) - 1))
         self.content.update(
@@ -910,7 +1219,11 @@ class Dashboard(App[None]):
                 [
                     ("Modo", self.mode),
                     ("Destino", args.output.resolve()),
-                    ("Formato", f"{args.format} · {args.quality} kbps"),
+                    (
+                        "Formato",
+                        f"{args.format} · {args.quality} "
+                        + ("p" if args.format == "mp4" else "kbps"),
+                    ),
                     ("Fuentes", ", ".join(args.sources)),
                     ("Trabajadores", args.workers),
                     ("Huella", args.fingerprint_mode),
@@ -951,44 +1264,7 @@ class Dashboard(App[None]):
         )
         self.inspector.styles.width = "100%" if self.expanded else f"{self.panel_width}%"
         self.home.query_one("#settings").display = settings
-        self.home.query_one("#compare").display = not settings
-        self.logbox.display = height >= 25 and not (
-            self.simple or self.expanded or self.zoom or settings
-        )
-        for i, name in enumerate(VIEWS, 1):
-            tab = self.home.query_one(f"#tab{i}", Button)
-            tab.label = (
-                f"{i}  {name}"
-                if width >= 90
-                else f"{i} {name}"
-                if width >= 80
-                else f"{i} {name[:4]}"
-            )
-            tab.set_class(i == self.view, "current")
-        self.home.query_one("#pending-tab", Button).label = (
-            "6 Pendientes" if width >= 90 else "6 Pend."
-        )
-        for name in ("accept", "reject", "prev", "next", "detail"):
-            self.home.query_one("#" + name).display = (
-                self.view == 2
-                if name in ("accept", "reject")
-                else self.view in (1, 4)
-                if name in ("prev", "next")
-                else not settings
-            )
-        compact = width < 96
-        for key, long, short in (
-            ("prev", "‹ Anterior", "‹ Ant."),
-            ("next", "Siguiente ›", "Sig. ›"),
-            ("compare", "C Comparar", "C A/B"),
-            ("accept", "A Aceptar", "A Sí"),
-            ("reject", "X Rechazar", "X No"),
-        ):
-            self.home.query_one("#" + key, Button).label = short if compact else long
-        self.home.query_one("#simple", Button).label = (
-            ("M Avanz." if compact else "M Avanzado") if self.simple else "M Simple"
-        )
-        self.home.query_one("#detail", Button).label = "Esc Volver" if self.expanded else "Detalle"
+        self.show_activity()
         self.worker_panel()
         self.rebuild()
 
@@ -1002,27 +1278,56 @@ class Dashboard(App[None]):
             self.layout_panels()
             self.tick()
 
-    def action_view(self, index):
+    def action_view(self, index, back=False):
+        if not back and self.view == index:
+            return
+        if self.keys or self.contexts or not back:
+            self.contexts[self.view] = (
+                self.search.value,
+                self.filter_index,
+                self.selected(),
+                self.table.scroll_y,
+                self.choice,
+                self.zoom,
+            )
+        if not back:
+            self.trail = [*self.trail[-19:], self.view]
+        if self.view == 2 and self.autoplay and index != 2:
+            _stop_player(self.player)
+            self.playing = self.player = None
         self.view = index
-        self.expanded = self.zoom = False
-        self.search.value = self.search_text = ""
-        self.search.display = False
+        self.expanded = False
+        query, self.filter_index, key, scroll, choice, self.zoom = self.contexts.get(
+            index, ("", 0, None, 0, 0, False)
+        )
+        self.search.value = query
+        self.search_text = normalize_title(query)
+        self.search.display = bool(query)
         self.focused_key = None
-        self.filter_index = 0
         if index == 4 or (index in (2, 3) and self.running):
             self.reload_records()
         self.keys = []
         self.layout_panels()
-        self.worker_panel()
-        self.summary()
         if index == 5:
             self.home.query_one("#settings").focus()
         else:
             self.table.focus()
+            if key in self.positions:
+                self.table.move_cursor(row=self.positions[key], animate=False, scroll=False)
+                self.render_detail()
+                self.choice = choice
+                self.render_detail()
+                self.call_after_refresh(self.table.scroll_to, y=scroll, animate=False, force=True)
+        self.summary()
 
     def on_data_table_row_highlighted(self, event):
-        if self.view != 5 and self.focused_key != self.selected():
+        if (
+            self.view != 5
+            and event.data_table is self.table
+            and self.focused_key != self.selected()
+        ):
             self.render_detail()
+            self.update_controls()
 
     def on_data_table_row_selected(self, event):
         self.action_inspect()
@@ -1035,19 +1340,28 @@ class Dashboard(App[None]):
         if key.startswith("tab"):
             self.action_view(int(key[-1]))
             return
+        if key.startswith("filter-"):
+            self.set_filter(int(key[-1]))
+            return
+        if key in ("find", "detail") and str(event.button.label) in ("Esc Limpiar", "Intro Tabla"):
+            if key == "find":
+                self.action_back()
+            else:
+                self.table.focus()
+            return
         if self.view != 5:
             self.table.focus()
         actions = {
-            "compare": self.action_compare,
             "accept": lambda: self.action_judge(True),
             "reject": lambda: self.action_judge(False),
             "detail": self.action_inspect,
             "prev": lambda: self.action_candidate(-1),
             "next": lambda: self.action_candidate(1),
-            "simple": self.action_simple,
-            "theme": self.action_themes,
         }
-        actions[key]()
+        if key in actions:
+            actions[key]()
+        elif key in self.actions:
+            getattr(self, f"action_{key}")()
 
     def action_pending_inbox(self):
         from ..pending_review import PendingReviewStore, load_pending_audit
@@ -1071,6 +1385,10 @@ class Dashboard(App[None]):
             return
         self.push_screen(inbox)
 
+    def on_descendant_focus(self, event):
+        if self.initialized and event.widget in (self.table, self.search):
+            self.update_controls()
+
     def action_find(self):
         if self.view != 5:
             if self.expanded:
@@ -1079,7 +1397,7 @@ class Dashboard(App[None]):
             self.search.focus()
 
     def on_input_changed(self, event):
-        query = normalize_title(event.value)
+        query = normalize_title(event.input.value)
         if query != self.search_text:
             self.search_text = query
             self.rebuild()
@@ -1096,8 +1414,10 @@ class Dashboard(App[None]):
             self.table.focus()
         elif self.zoom:
             self.action_zoom()
-        else:
-            self.action_view(1)
+        elif (self.view == 1 and self.filter_index) or (self.view == 2 and self.review_filter):
+            self.set_filter(0)
+        elif self.trail:
+            self.action_view(self.trail.pop(), back=True)
 
     def action_workers(self):
         if self.view != 1:
@@ -1110,11 +1430,44 @@ class Dashboard(App[None]):
         self.rebuild()
         self.table.focus()
 
+    def review_reasons(self, candidate):
+        return candidate.get("reasons") or priority(candidate)[1] or ["Sin confirmar"]
+
+    def choose_reason(self):
+        reasons = Counter(
+            reason for cand in self.pending.values() for reason in self.review_reasons(cand)
+        )
+        if not reasons:
+            self.notify("No hay grabaciones por revisar")
+            return
+
+        def choose(reason):
+            if reason:
+                self.review_reason = reason
+                self.review_filter = 4
+                self.rebuild()
+                self.table.focus()
+
+        self.push_screen(Reasons(reasons), choose)
+
     def action_filter(self):
         if self.view == 1:
-            self.filter_index = (self.filter_index + 1) % len(FILTERS)
-            self.rebuild()
-            self.table.focus()
+            self.set_filter((self.filter_index + 1) % len(FILTERS))
+        elif self.view == 2:
+            self.set_filter((self.review_filter + 1) % 5)
+
+    def set_filter(self, index):
+        if self.view == 2:
+            if index == 4:
+                self.choose_reason()
+                return
+            self.review_filter = index
+        elif self.view == 1:
+            self.filter_index = index
+        else:
+            return
+        self.rebuild()
+        self.table.focus()
 
     def action_candidate(self, step):
         key = self.selected()
@@ -1190,7 +1543,7 @@ class Dashboard(App[None]):
         self.summary()
         return True
 
-    def action_compare(self, *, download=False):
+    def action_compare(self, *, select=False):
         from .tui_compare import Compare
 
         key = self.selected()
@@ -1223,6 +1576,8 @@ class Dashboard(App[None]):
             if mode == "Ninguno":
                 self.note(f"Sin selección · {pair[1]}")
             elif mode:
+                self.undo = None
+                self.last_review = ""
                 self.reload_records()
                 row = self.records[pair]
                 if pair in self.queue:
@@ -1250,8 +1605,7 @@ class Dashboard(App[None]):
             if live
             else None,
             failure=failure,
-            download=download
-            and (self.view == 4 or (self.view == 1 and bool(self.choices.get(pair)))),
+            select=select and (self.view == 4 or (self.view == 1 and bool(self.choices.get(pair)))),
         )
         self.push_screen(comparison, finish)
 
@@ -1328,19 +1682,108 @@ class Dashboard(App[None]):
             self.notify("Se necesita un archivo local reproducible y ffplay")
         self.summary()
 
+    def review_enabled(self):
+        return self.view == 2 and not (self.running or self.args.verify or self.args.dry_run)
+
+    def action_fast(self):
+        if self.review_enabled():
+            self.fast = not self.fast
+            self.summary()
+            self.notify(
+                "A y X guardan sin confirmar · U deshace la última decisión"
+                if self.fast
+                else "Confirmación activada"
+            )
+
+    def action_autoplay(self):
+        if self.review_enabled():
+            self.autoplay = not self.autoplay
+            if not self.autoplay:
+                _stop_player(self.player)
+                self.playing = self.player = None
+            elif self.selected() and self.playing != self.selected():
+                self.action_listen()
+            self.summary()
+
+    def advance_review(self, key, before):
+        index = before.index(key)
+        following = before[index + 1 :] + before[:index]
+        self.rebuild()
+        next_key = next(
+            (
+                k
+                for k in following
+                if k in self.positions and k not in self.deferred and k not in self.review_done
+            ),
+            None,
+        )
+        if next_key:
+            self.table.move_cursor(row=self.positions[next_key], animate=False)
+            self.render_detail()
+            if self.autoplay and self.pending[next_key]["path"]:
+                self.action_listen()
+        elif self.keys:
+            self.notify("Fin de esta selección · revisa las aplazadas o cambia el filtro")
+        if not self.keys:
+            self.expanded = False
+            self.layout_panels()
+        (self.inspector if self.expanded else self.table).focus()
+        self.summary()
+
+    def action_defer(self):
+        key = self.selected()
+        if not self.review_enabled() or not key:
+            return
+        _stop_player(self.player)
+        self.player = self.playing = None
+        if key in self.deferred:
+            self.deferred.remove(key)
+            self.review_done.discard(key)
+            self.rebuild()
+            self.summary()
+        else:
+            self.deferred.add(key)
+            self.advance_review(key, self.keys)
+
+    def action_undo(self):
+        if not self.review_enabled() or not self.undo:
+            return
+        key, change = self.undo
+        try:
+            change.restore(self.args, self.config)
+        except (OSError, ValueError) as error:
+            self.notify(str(error), severity="error")
+            return
+        self.undo = None
+        self.last_review = "Deshecha · " + key[1]
+        self.review_done.discard(key)
+        _stop_player(self.player)
+        self.player = self.playing = None
+        self.reload_records()
+        self.history.save([(key, "Deshacer", self.records[key], [])])
+        if not self.visible(key):
+            self.review_filter = 0
+            self.search.value = self.search_text = ""
+            self.search.display = False
+        self.rebuild()
+        if key in self.positions:
+            self.table.move_cursor(row=self.positions[key], animate=False)
+            self.render_detail()
+        self.summary()
+
     def action_judge(self, accepted):
         key = self.selected()
         if not key or self.view == 5:
             return
-        if accepted and self.can_choose(*self.item(key)):
-            self.action_compare(download=True)
+        if accepted and self.view != 2 and self.can_choose(*self.item(key)):
+            self.action_compare(select=True)
             return
         if self.args.dry_run or self.args.verify:
             self.notify("Solo consulta · la simulación y la verificación no descargan audio")
             return
         if self.view != 2 or self.running:
             self.notify(
-                "A descarga un candidato de una canción fallida · E para ver fallidas"
+                "A elige un candidato de una canción fallida · E para ver fallidas"
                 if accepted
                 else "X rechaza archivos locales en Revisión"
             )
@@ -1356,10 +1799,13 @@ class Dashboard(App[None]):
             _stop_player(self.player)
             self.playing = self.player = None
             try:
-                feedback(self.args, self.config, cand, accepted)
+                change = feedback(self.args, self.config, cand, accepted)
             except (OSError, ValueError) as exc:
                 self.notify(plain(exc), severity="error")
                 return
+            self.undo = (key, change)
+            self.review_done.add(key)
+            self.deferred.discard(key)
             self.reload_records()
             row = self.records[key]
             self.history.save(
@@ -1372,10 +1818,13 @@ class Dashboard(App[None]):
                     )
                 ]
             )
-            self.rebuild()
-            self.summary()
-            self.note(("Aceptada" if accepted else "Rechazada sin borrar") + " · " + key[1])
+            self.last_review = ("Aceptada" if accepted else "Rechazada sin borrar") + " · " + key[1]
+            self.note(self.last_review)
+            self.advance_review(key, self.keys)
 
+        if self.fast:
+            save(True)
+            return
         title = "Aceptar" if accepted else "Rechazar"
         self.push_screen(
             Dialog(
@@ -1466,14 +1915,27 @@ class Dashboard(App[None]):
         for i, name in enumerate(VIEWS, 1):
             yield SystemCommand(name, f"Abrir {name}", lambda i=i: self.action_view(i))
         yield SystemCommand(
-            "Pendientes de la auditoría", "Filtrar solicitudes y guardar resoluciones",
+            "Pendientes de la auditoría",
+            "Filtrar solicitudes y guardar resoluciones",
             self.action_pending_inbox,
         )
+        if self.review_enabled():
+            for title, cmd in [
+                ("Revisión rápida", self.action_fast),
+                ("Escucha automática", self.action_autoplay),
+                ("Aplazar o retomar", self.action_defer),
+                ("Deshacer", self.action_undo),
+                ("Filtrar por motivo", self.choose_reason),
+            ]:
+                yield SystemCommand(title, "Grabaciones", cmd)
         for title, cmd in [
             ("Buscar en la tabla", self.action_find),
             ("Ampliar el inspector", self.action_inspect),
             ("Pausar o reanudar", self.action_pause),
             ("Cambiar tema", self.action_themes),
+            ("Filtros", self.action_filter),
+            ("Registro de actividad", self.action_activity),
+            ("Ampliar tabla", self.action_zoom),
             ("Alternar trabajos y esperas", self.action_workers),
             ("Modo simple o avanzado", self.action_simple),
             ("Reintentar", self.action_retry),

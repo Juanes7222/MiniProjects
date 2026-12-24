@@ -8,6 +8,8 @@ import re
 import sqlite3
 import time
 import uuid
+from copy import deepcopy
+from dataclasses import dataclass
 from contextlib import suppress
 from pathlib import Path
 
@@ -17,14 +19,20 @@ from ..active_review import prioritize
 from ..editions import unresolved
 from ..json_io import write_json_atomic
 from ..library_audit import audit_entries
-from ..matching import media_id, platform
+from ..matching import media_id, platform, rule_key
 from ..playlist import playlist_entry, saved_recording
 from ..reports import export_report, update_json_file
 from ..retry_queue import record_retry_queue
-from ..state import load_state
+from ..state import load_state, save_state
 from . import report_unverified
 from .dry_run import preview_search
-from .review import _build_candidates, _regenerate_not_verified, _update_state, save_feedback
+from .review import (
+    _build_candidates,
+    _feedback_lock,
+    _regenerate_not_verified,
+    _save_feedback,
+    _update_state,
+)
 
 
 def run_batch(args, config, dl, events, songs, retry=False):
@@ -142,7 +150,68 @@ def library(args, config, songs):
     return records, {(c["artist"], c["song"]): c for c in pending}
 
 
+def _remove_last_feedback(log, offset, event):
+    # A second session may have appended labels since this review.
+    expected = (json.dumps(event, ensure_ascii=False) + os.linesep).encode("utf8")
+    with log.open("r+b") as stream:
+        stream.seek(offset)
+        if stream.read(len(expected) + 1) != expected:
+            raise ValueError("El registro de calibración cambió. No se puede deshacer.")
+        stream.truncate(offset)
+
+
+@dataclass
+class ReviewUndo:
+    candidate: dict
+    after: dict
+    rules_before: dict
+    rules_after: dict
+    runtime_rule: dict | None
+    log_size: int | None
+
+    def restore(self, args, config):
+        cand = self.candidate
+        path = Path(config.SELECTION_RULES_PATH)
+        key = cand["key"]
+        normalized = rule_key(cand["artist"], cand["song"])
+        with _feedback_lock:
+            state = load_state(args.output, config.STATE_FILE)
+            stat = cand["path"].stat()
+            if (
+                state["downloads"].get(key) != self.after
+                or (stat.st_size, stat.st_mtime_ns) != cand["version"]
+                or json.loads(path.read_text(encoding="utf-8-sig")) != self.rules_after
+            ):
+                raise ValueError(
+                    "El archivo, la ficha o las reglas cambiaron. No se puede deshacer."
+                )
+            log = Path(config.DECISION_CALIBRATION_LOG)
+            write_json_atomic(path, self.rules_before)
+            state["downloads"][key] = cand["entry"]
+            try:
+                save_state(state, args.output, config.STATE_FILE)
+                if self.log_size is not None:
+                    _remove_last_feedback(
+                        log, self.log_size, config.SELECTION_RULES[normalized]["history"][-1]
+                    )
+            except (OSError, ValueError):
+                write_json_atomic(path, self.rules_after)
+                state["downloads"][key] = self.after
+                save_state(state, args.output, config.STATE_FILE)
+                raise
+            if self.runtime_rule is None:
+                config.SELECTION_RULES.pop(normalized, None)
+            else:
+                config.SELECTION_RULES[normalized] = self.runtime_rule
+        _regenerate_not_verified(args.output, {}, config.STATE_FILE)
+
+
 def feedback(args, config, candidate, accepted):
+    with _feedback_lock:
+        return _feedback(args, config, candidate, accepted)
+
+
+def _feedback(args, config, candidate, accepted):
     path = candidate["path"]
     entry = candidate["entry"]
     key = candidate["key"]
@@ -150,7 +219,14 @@ def feedback(args, config, candidate, accepted):
     stat = path.stat() if path and path.is_file() else None
     if not stat or (stat.st_size, stat.st_mtime_ns) != candidate.get("version") or current != entry:
         raise ValueError("El archivo o la ficha cambió. Actualiza con F5.")
-    save_feedback(config, candidate, accepted)
+    rules = Path(config.SELECTION_RULES_PATH)
+    before = json.loads(rules.read_text(encoding="utf-8-sig")) if rules.is_file() else {}
+    normalized = rule_key(candidate["artist"], candidate["song"])
+    runtime = deepcopy(config.SELECTION_RULES.get(normalized))
+    log = Path(config.DECISION_CALIBRATION_LOG)
+    size = log.stat().st_size if log.is_file() else 0
+    _save_feedback(config, candidate, accepted)
+    logged = size if log.is_file() and log.stat().st_size > size else None
     fields = dict(
         human_verified=accepted,
         decision_needs_review=not accepted,
@@ -158,9 +234,21 @@ def feedback(args, config, candidate, accepted):
     )
     if accepted:
         fields.update(status="verified", reviewed_media=f"{platform(entry)}:{media_id(entry)}")
-    _update_state(args.output, key, state_filename=config.STATE_FILE, **fields)
+    after = json.loads(rules.read_text(encoding="utf-8-sig"))
+    try:
+        _update_state(args.output, key, state_filename=config.STATE_FILE, **fields)
+    except OSError:
+        write_json_atomic(rules, before)
+        if logged is not None:
+            _remove_last_feedback(log, logged, config.SELECTION_RULES[normalized]["history"][-1])
+        if runtime is None:
+            config.SELECTION_RULES.pop(normalized, None)
+        else:
+            config.SELECTION_RULES[normalized] = runtime
+        raise
     # Preserve the review queue for the rest of the library.
     _regenerate_not_verified(args.output, {}, config.STATE_FILE)
+    return ReviewUndo(candidate, dict(entry, **fields), before, after, runtime, logged)
 
 
 class History:
@@ -279,7 +367,8 @@ class History:
                 for artist, song, fields in self.db.execute(
                     """SELECT r.artist, r.song, m.fields FROM remaining r
                        LEFT JOIN remaining_recordings m USING (batch, artist, song)
-                       WHERE r.batch=? ORDER BY r.rowid""", (batch,)
+                       WHERE r.batch=? ORDER BY r.rowid""",
+                    (batch,),
                 ):
                     items.setdefault(artist, []).append(
                         dict(json.loads(fields), title=song) if fields else song

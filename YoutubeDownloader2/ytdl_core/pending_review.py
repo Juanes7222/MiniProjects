@@ -92,7 +92,7 @@ class PendingReviewStore:
 
     def save(self, number: int, resolution: Resolution) -> None:
         with self.db:
-            if resolution.status == "pending":
+            if resolution.status == "pending" and not resolution.note:
                 self.db.execute("DELETE FROM pending_audit_reviews WHERE original_row=?", (number,))
             else:
                 self.db.execute(

@@ -13,7 +13,11 @@ Se requiere FFmpeg para procesar audio y `ffplay` para escuchar fragmentos.
 Elige la operación, la lista JSON y la carpeta de la biblioteca. Puedes dejar
 la lista vacía para revisar toda la biblioteca. Al descargar, elige entre la
 heurística y los motores locales Decider o Kev. Configura el formato, la tasa
-de audio o altura de video y el número de trabajadores. Pulsa **Abrir**.
+de audio o altura de video y el número de trabajadores. El botón de inicio indica la operación que vas a ejecutar.
+**Explorar** abre un selector de archivos o carpetas. Arriba aparecen las cinco
+listas recientes. **Retroceso** sube al directorio padre. El formulario cuenta
+canciones y artistas y solo valida los campos aplicables a la operación.
+**Ctrl+Intro** ejecuta la operación seleccionada.
 La pantalla inicia en revisión para evitar descargas accidentales. También
 puedes saltar el formulario con los comandos que aparecen más abajo.
 
@@ -92,12 +96,21 @@ Puedes añadir `--decider` o `--kev` para usar el proveedor local que tengas con
 
 ## Pendientes de la auditoría
 
-Pulsa **6** o abre **Pendientes** en la barra superior para revisar las 181
+Pulsa **6** o abre **Solicitudes** en la barra superior para revisar las 181
 solicitudes [en reserva](../auditoria_song/revision200/pendientes.csv). Filtra
 por motivo o estado y usa las flechas para cambiar de fila. El detalle muestra
 la explicación de la auditoría y las referencias disponibles.
 
-Pulsa **Intro** en una fila para guardar la resolución. Puedes marcarla como
+Pulsa **/** para buscar por título o artista, **F** para alternar las filas sin
+revisar y **C** para copiar las referencias en terminales compatibles con OSC 52.
+**Intro** abre el editor. **I**, **L**, **X** y **S** abren el editor con el
+estado identificado, en lista, descartado o aplazado, respectivamente.
+**Guardar y seguir** o **Ctrl+Intro** avanza a la próxima fila. **Guardar**
+conserva la posición. Las notas se conservan incluso en **Sin revisar**.
+El editor avisa de duplicados y **E Exportar** indica cuántas altas nuevas hay.
+El signo de interrogación indica que la lista base no se pudo leer.
+
+En el editor puedes guardar la resolución. Puedes marcarla como
 identificada, ya en la lista, descartada o aplazada. En los dos primeros casos,
 anota qué pista corresponde a la solicitud. Para reabrirla, elige **Sin revisar**
 y guarda. Las decisiones se registran en el historial de
@@ -107,7 +120,7 @@ esa biblioteca se recuperan los filtros y la última fila seleccionada.
 Para preparar cambios a la lista, revisa el artista y el título al marcar una
 canción como **Identificada**. Las identificaciones guardadas antes de añadir
 esos campos toman el artista y el título de la solicitud hasta que los edites.
-Pulsa **Exportar propuesta** para abrir la vista previa de las altas
+Pulsa **E Exportar** para abrir la vista previa de las altas
 identificadas de toda la bandeja. Las pestañas **Se añadirán** y **Duplicadas**
 muestran las canciones de cada grupo. Para las duplicadas, el panel indica si
 ya figuran en la lista base o se repiten dentro de la propuesta.
@@ -186,8 +199,8 @@ en cuanto la canción aparezca como fallida. Las demás canciones siguen
 avanzando mientras escuchas las opciones y descargas la que prefieres.
 
 1. Pulsa **E** para ver las fallidas. Elige la canción. Con **[** y **]**
-   puedes explorar los candidatos del inspector y con **A** descargar
-   directamente el que estás viendo. Para comparar antes de elegir, pulsa
+   puedes explorar los candidatos del inspector y con **A** seleccionar
+   el que estás viendo. Para comparar antes de elegir, pulsa
    **C** o, mientras el lote sigue en curso, **R**.
 2. La tabla muestra título, intérprete o canal, duración, fuente y puntos.
    **↑** y **↓** cambian la grabación A. **1** reproduce A, **2** reproduce B
@@ -197,10 +210,11 @@ avanzando mientras escuchas las opciones y descargas la que prefieres.
    la búsqueda quedó vacía. Escribe una consulta y pulsa **Intro** o déjala
    vacía para ampliar la búsqueda en las fuentes configuradas. Se conserva
    el nombre solicitado en tu lista.
-4. Comprueba el canal y el identificador. **Intro** en la tabla o **A**
-   descarga la fila resaltada. **B** descarga la segunda ficha. Estas teclas
-   envían la elección directamente a la cola. Para salir sin elegir, pulsa
-   **Esc** antes de iniciar la descarga.
+4. Comprueba el canal y el identificador. **Intro** selecciona la fila,
+   **A** o **B** seleccionan una ficha. **R** o un segundo **Intro** abren la
+   confirmación. Solo para una fallida sin archivo, **Ctrl+D** descarga la
+   selección directamente (o la fila activa si todavía no has elegido).
+   **Esc** cancela la confirmación.
 5. La fila sale de **Fallidas** al entrar en la cola manual. Pulsa **E**
    para volver a todas las canciones. Puedes seguir eligiendo mientras se
    procesan las selecciones anteriores. Cuando la grabación se guarda,
@@ -296,6 +310,21 @@ Consulta la [comparación con 49 grabaciones](prueba-403/adaptativa/README.md).
    Las filas sin archivo se pueden inspeccionar. Las correcciones se habilitan
    cuando existe un archivo y el lote ha terminado, fuera de la simulación.
 
+### Revisión continua
+
+En **2 Revisar** filtra las alertas, las comprobaciones opcionales o las
+aplazadas. **Motivo** abre el listado de motivos con recuentos. Al guardar
+una decisión se avanza a la siguiente ficha sin revisar. La barra cuenta las
+grabaciones revisadas durante esta sesión. Una rechazada puede seguir en la lista.
+**S** aplaza o retoma una ficha durante la sesión.
+
+**V** activa la revisión rápida. En este modo **A** y **X** guardan sin
+confirmación. **U** deshace la última aceptación o rechazo de esta sesión si
+la ficha, el archivo y las reglas siguen intactos. El historial registra la
+rectificación. Los reemplazos de archivos mantienen su propia confirmación y
+copia de seguridad. **O** activa la escucha automática al avanzar. Ambos modos
+empiezan desactivados.
+
 ## Comparar y corregir una grabación
 
 ![Comparación del tema de Marcos Witt y la grabación con título en portugués](comparacion.png)
@@ -309,7 +338,9 @@ alternativo. Un guion indica que la fuente no proporcionó ese dato.
    Historial. Si el estado actual de la canción es **Fallida**, puedes elegir
    desde cualquiera de esas vistas mientras el lote sigue en curso. Las filas
    activas, la Verificación y la Simulación permiten consultar sin guardar.
-2. Cambia A con `[` y `]`, y B con las flechas izquierda y derecha. Si no
+2. El símbolo **≠** destaca valores distintos. Se omiten los datos que faltan
+   en ambas fichas. **F** fija A para recorrer las alternativas en B.
+   Cambia A con `[` y `]`, y B con las flechas izquierda y derecha. Si no
    hay suficientes candidatos se abre el campo de búsqueda. Pulsa **S** para
    abrirlo cuando quieras. Intro con el campo vacío amplía la búsqueda en las
    fuentes configuradas. También puedes escribir una consulta de YouTube.
@@ -323,8 +354,7 @@ alternativo. Un guion indica que la fuente no proporcionó ese dato.
    votos indican el orden que vio el modelo. Las preguntas originales solo
    están disponibles para evaluaciones guardadas a partir de esta versión.
    Las búsquedas manuales usan la heurística. Pulsa **D** para volver.
-5. En una canción fallida sin archivo, **A** o **B** inicia la descarga de
-   esa ficha. Si hay un archivo local, elige con **A** o **B** y pulsa **R**
+5. Selecciona una ficha con **A** o **B** y pulsa **R**
    para confirmar. Confirmar el archivo local lo acepta sin una nueva descarga.
    **N** vuelve sin elegir y sin generar rechazos.
 
@@ -350,7 +380,10 @@ opciones avanzadas de la CLI, credenciales ni transferencias por bytes.
 
 | Tecla | Acción |
 | --- | --- |
-| `1` a `5` | Descargas, Revisión, Biblioteca, Historial y Ajustes |
+| `1` a `6` | Descargas, Revisar grabaciones, Biblioteca, Historial, Ajustes y Solicitudes pendientes |
+| `V`, `O` | Activar o desactivar la revisión rápida y la escucha automática |
+| `S`, `U` | Aplazar o retomar una grabación y deshacer la última decisión |
+| `G` | Alternar el registro de actividad en la vista avanzada |
 | `C` | Abrir la comparación A/B de la canción seleccionada |
 | `E` | Alternar entre fallidas y todas las descargas |
 | `/`, Intro, Esc | Buscar, volver a la tabla y limpiar el filtro |
@@ -358,13 +391,18 @@ opciones avanzadas de la CLI, credenciales ni transferencias por bytes.
 | `F` | Alternar todas, en curso, con alertas, fallidas, completadas y esperas |
 | `P` | Pausar o reanudar la entrada de canciones. Las que ya empezaron continúan |
 | `R` | Durante el lote, elegir una grabación fallida. Al finalizar, reintentar la búsqueda automática |
-| `A` | En el inspector de una fallida, descargar el candidato visible. En Revisión, aceptar el archivo local con confirmación |
+| `A` | En una fallida, seleccionar el candidato visible. En Revisión, aceptar el archivo local |
 | `Q` | Salir. Si el lote sigue activo se pide confirmación y se espera a las canciones en curso |
 | `F5` | Recargar el estado y el historial al terminar el lote |
 | Intro, Esc | Ampliar el inspector y volver a la tabla |
 | `Z`, `<`, `>` | Ampliar la tabla o cambiar el ancho del inspector |
 | `M`, `T` | Alternar detalle simple o avanzado y cambiar el tema de la sesión |
 | `?`, Ctrl+P | Ver ayuda y abrir la paleta de comandos |
+
+Cada pestaña recuerda la búsqueda, los filtros, la selección y el desplazamiento
+durante la sesión. **Esc** cierra el detalle, limpia la búsqueda, sale de la
+ampliación, quita el filtro o regresa a la pestaña anterior, en ese orden.
+El registro aparece al recibir avisos. **G** permite abrirlo o cerrarlo.
 
 En ventanas de menos de 94 columnas, Intro abre el inspector a pantalla completa.
 Por debajo de 25 filas se oculta el registro inferior. El encabezado muestra el

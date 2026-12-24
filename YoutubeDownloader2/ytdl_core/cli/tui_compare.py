@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
 from pathlib import Path
 
+from rich.cells import chop_cells
 from rich.text import Text
 from textual.app import ComposeResult
 from textual.containers import Horizontal, VerticalScroll
@@ -14,7 +16,7 @@ from textual.widgets import Button, DataTable, Input, Static
 
 from ..adaptive import EDITIONS, reason_text
 from ..matching import platform
-from ..utils import format_duration
+from ..utils import format_duration, normalize_title
 from .manual import (
     candidate_url,
     compare_clips,
@@ -57,11 +59,25 @@ def decisions(row):
     return out
 
 
-def card(row, explain, accent):
+def attributes(row):
+    return {
+        "Título": row.get("title"),
+        "Artista": row.get("artist"),
+        "Idioma": row.get("language"),
+        "Edición": " · ".join(EDITIONS.get(k, k) for k in row.get("editions") or []),
+        "Duración": format_duration(row["duration"]) if row.get("duration") else None,
+        "Canal": row.get("channel"),
+        "Álbum": row.get("album"),
+        "Año": row.get("year"),
+        "Fuente": row.get("source"),
+        "ID": row.get("id"),
+    }
+
+
+def card(row, explain, accent, other=None, request=None, width=44):
     out = Text()
     if not row:
         return Text("Pulsa S para buscar más versiones.", style="dim")
-    out.append(plain(row.get("title") or "Título sin registrar") + "\n", "bold")
 
     def field(name, value):
         out.append(name.ljust(13), "dim")
@@ -69,28 +85,31 @@ def card(row, explain, accent):
 
     if explain:
         field("Motor", row.get("provider"))
-        out.append("\n")
         out.append(decisions(row))
         return out
-    out.append("\n")
-    field("Artista", row.get("artist"))
-    field("Canal", row.get("channel"))
-    field("Álbum", row.get("album"))
-    if row.get("editions"):
-        field("Edición", " · ".join(EDITIONS.get(k, k) for k in row["editions"]))
-    field("Año", row.get("year"))
-    field("Idioma", row.get("language"))
-    field("Duración", format_duration(row["duration"]) if row.get("duration") else None)
-    field("Fuente", row.get("source"))
-    field("ID", row.get("id"))
-    out.append("\nEVALUACIÓN\n", "bold " + accent)
-    rejected = (row.get("score") or 0) <= -9999
-    field("Heurística", "Descartada" if rejected else row.get("score"))
-    field("Motor", row.get("provider") or "Heurística")
-    if row.get("verdict") is not None:
-        field("Puntuación", f"{row['verdict']:.3f}")
-    if row.get("acceptance") is not None:
-        field("Aceptación", f"{row['acceptance']:.1%}")
+
+    # Reserve the same number of lines for each value on both sides.
+    def wrap(item):
+        return chop_cells(plain(item or "—"), max(8, width - 11))
+
+    opposite = attributes(other or {})
+    for name, value in attributes(row).items():
+        peer = opposite[name]
+        if not (value or peer):
+            continue
+        differs = other and value != peer
+        out.append(
+            ("≠ " if differs else "  ") + name.ljust(9), "bold " + accent if differs else "dim"
+        )
+        lines = wrap(value)
+        lines += [""] * max(0, len(wrap(peer)) - len(lines))
+        out.append(("\n" + " " * 11).join(lines) + "\n", "bold" if differs else "")
+    if request and row.get("title"):
+        exact = normalize_title(row["title"]) == normalize_title(request[1])
+        out.append(
+            "✓ Título solicitado\n" if exact else "≠ Título diferente\n",
+            accent if exact else "yellow",
+        )
     alerts = [*(row.get("gates") or []), row.get("review")]
     if row.get("edition_risk"):
         alerts.append("Edición dudosa")
@@ -98,6 +117,16 @@ def card(row, explain, accent):
         alerts.append("Posible traducción")
     for alert in dict.fromkeys(filter(None, alerts)):
         out.append("! " + plain(reason_text(alert)) + "\n", "bold yellow")
+    rejected = (row.get("score") or 0) <= -9999
+    if any(row.get(k) is not None for k in ("score", "provider", "verdict", "acceptance")):
+        out.append("\nEVALUACIÓN\n", "bold " + accent)
+        if row.get("score") is not None:
+            field("Heurística", "Descartada" if rejected else row["score"])
+        field("Motor", row.get("provider") or "Heurística")
+        if row.get("verdict") is not None:
+            field("Puntuación", f"{row['verdict']:.3f}")
+        if row.get("acceptance") is not None:
+            field("Aceptación", f"{row['acceptance']:.1%}")
     if row.get("breakdown") and not rejected:
         out.append("\nSEÑALES\n", "bold " + accent)
         for key, value in row["breakdown"].items():
@@ -123,7 +152,10 @@ class Compare(ModalScreen[dict]):
         ("s", "search", "Buscar"),
         ("d", "decisions", "Modelo"),
         ("h", "fingerprints", "Huellas"),
-        ("r", "install", "Guardar"),
+        ("r", "install", "Confirmar"),
+        ("enter", "install", "Confirmar"),
+        ("ctrl+d", "direct", "Descargar selección"),
+        ("f", "pin", "Fijar A"),
     ]
     DEFAULT_CSS = """
     Compare {background:$background; padding:1 1;}
@@ -134,6 +166,7 @@ class Compare(ModalScreen[dict]):
     Compare .recording {width:1fr; height:1fr; background:$surface; border:round $primary; padding:0 1;}
     Compare .chosen {border:round $accent; border-title-color:$accent; border-title-style:bold;}
     Compare #notice {height:2; padding:0 1; color:$accent;}
+    Compare Horizontal.controls Button {padding:0; text-wrap:nowrap;}
     Compare Horizontal.controls {height:1; margin-top:1;}
     Compare Input {display:none;}
     Compare.short {padding:0 1;}
@@ -152,7 +185,7 @@ class Compare(ModalScreen[dict]):
         *,
         enqueue=None,
         failure=False,
-        download=False,
+        select=False,
     ):
         super().__init__()
         self.args, self.config, self.pair, self.old = args, config, pair, old
@@ -168,14 +201,16 @@ class Compare(ModalScreen[dict]):
             target = identity(choices[initial])
             i = next((j for j, row in enumerate(self.rows) if identity(row) == target), -1)
             if i < 0:
-                i, download = 0, False
+                i, select = 0, False
         self.indices = [i, (i + 1) % max(1, len(self.rows)) if len(self.rows) > 1 else -1]
+        self.pinned = False
+        self.play_start = 0.0
         self.chosen = None
         self.readonly = readonly or args.dry_run or args.verify
         self.enqueue = enqueue
         self.failure = failure
         self.direct = failure and not self.readonly and self.version is None
-        self.download = download and self.direct and 0 <= initial < len(choices)
+        self.preselect = select and self.direct and 0 <= initial < len(choices)
         self.busy = self.explain = False
         self.cancel = threading.Event()
         self.player = None
@@ -213,10 +248,10 @@ class Compare(ModalScreen[dict]):
             for key, name in (
                 ("nextA", "[ ] Cambiar A"),
                 ("hearA", "1 Oír A"),
-                ("pickA", "A Descargar" if self.direct else "A Elegir"),
+                ("pickA", "A Elegir"),
                 ("nextB", "← → Cambiar B"),
                 ("hearB", "2 Oír B"),
-                ("pickB", "B Descargar" if self.direct else "B Elegir"),
+                ("pickB", "B Elegir"),
             ):
                 yield Button(Text(name), id=key)
         with Horizontal(classes="controls"):
@@ -224,8 +259,8 @@ class Compare(ModalScreen[dict]):
                 ("searchMore", "S Buscar"),
                 ("model", "D Modelo"),
                 ("fingerprints", "H Huellas"),
-                ("neither", "N Ninguno"),
-                ("install", "R Descargar" if self.failure else "R Guardar"),
+                ("pin", "F Fijar A"),
+                ("install", "R Confirmar"),
                 ("back", "Esc Volver"),
             ):
                 yield Button(name, id=key)
@@ -237,8 +272,8 @@ class Compare(ModalScreen[dict]):
             self.fill_list()
         self.refresh_cards()
         self.show_actions()
-        if self.download:
-            self.call_after_refresh(self.action_install)
+        if self.preselect:
+            self.call_after_refresh(self.action_choose, 0)
         elif not self.rows or (not self.failure and len(self.rows) < 2):
             self.action_search()
         self.set_interval(0.4, self.poll_audio)
@@ -254,9 +289,7 @@ class Compare(ModalScreen[dict]):
             self.indices[1] = 1
         install = self.query_one("#install", Button)
         install.disabled = False
-        install.label = "R Descargar"
-        for side in "AB":
-            self.query_one("#pick" + side, Button).label = side + " Descargar"
+        install.label = "R Confirmar"
         query = self.query_one("#query", Input)
         self.fill_list()
         self.refresh_cards()
@@ -272,28 +305,37 @@ class Compare(ModalScreen[dict]):
         elif self.direct:
             prefix = "El lote continúa · " if self.enqueue else ""
             self.message(
-                prefix + "↑ ↓ Cambiar A · 1/2 Oír · Intro o A descarga A · B descarga B · S Buscar"
+                prefix + "A/B elegir · Intro seleccionar · R confirmar · Ctrl+D descarga directa"
             )
         else:
-            self.message("Elige A o B y pulsa R para confirmar. Espacio detiene el audio.")
+            self.message("A/B elegir · R o Intro confirmar · F fijar A · Espacio detener")
 
-    def fill_list(self):
+    def fill_list(self, *, focus=True):
         table = self.query_one("#picklist", DataTable)
         table.display = bool(self.rows)
         table.clear(columns=True)
-        table.add_columns("#", "Grabación", "Intérprete / canal", "Duración", "Fuente", "Puntos")
+        compact = self.size.width < 110
+        table.add_column("#", width=3)
+        table.add_column("Grabación", width=max(14, self.size.width - (41 if compact else 68)))
+        table.add_column("Canal", width=17 if compact else 24)
+        table.add_column("Duración", width=8)
+        if not compact:
+            table.add_columns("Fuente", "Puntos")
         for i, row in enumerate(self.rows):
             table.add_row(
                 str(i + 1),
                 Text(plain(row.get("title") or "—")[:55]),
                 Text(plain(row.get("artist") or row.get("channel") or "—")[:32]),
                 format_duration(row["duration"]) if row.get("duration") else "—",
-                Text(plain(row.get("source") or "—")),
-                str(row.get("score") or 0),
+                *(
+                    []
+                    if compact
+                    else [Text(plain(row.get("source") or "—")), str(row.get("score") or 0)]
+                ),
             )
         if self.rows:
-            table.move_cursor(row=self.indices[0], animate=False)
-            if not self.query_one("#query", Input).display:
+            table.move_cursor(row=self.indices[int(self.pinned)], animate=False)
+            if focus and not self.query_one("#query", Input).display:
                 table.focus()
 
     def on_data_table_row_highlighted(self, event):
@@ -301,24 +343,36 @@ class Compare(ModalScreen[dict]):
         if self.busy or event.cursor_row != event.data_table.cursor_row:
             return
         i = event.cursor_row
-        if i == self.indices[0] or not 0 <= i < len(self.rows):
+        side = int(self.pinned)
+        if i == self.indices[side] or not 0 <= i < len(self.rows):
             return
         self.stop_audio()
         self.chosen = None
-        if self.indices[1] == i:
+        if self.indices[1 - side] == i:
+            if self.pinned:
+                self.action_cycle(1, 1 if i > self.indices[1] else -1)
+                return
             self.indices[1] = self.indices[0]
-        self.indices[0] = i
+        self.indices[side] = i
         self.refresh_cards()
         self.show_actions()
 
     def on_data_table_row_selected(self, event):
         event.stop()
-        if not self.busy and event.cursor_row == self.indices[0]:
-            self.chosen = 0
-            self.action_install()
+        if not self.busy and event.cursor_row == self.indices[int(self.pinned)]:
+            if self.chosen is None:
+                self.action_choose(int(self.pinned))
+            else:
+                self.action_install()
 
     def on_resize(self, event):
         self.set_class(event.size.height < 30, "short")
+        if self.failure and self.rows:
+            self.fill_list(focus=False)
+        self.refresh_cards()
+        for side, keys in (("A", "[ ]"), ("B", "← →")):
+            name = "Cambiar" if event.size.width >= 94 else "Otra"
+            self.query_one("#next" + side, Button).label = Text(f"{keys} {name} {side}")
 
     def option(self, side):
         i = self.indices[side]
@@ -341,13 +395,39 @@ class Compare(ModalScreen[dict]):
                 else "   ·   Sin candidato"
             )
             pane.border_subtitle = "Selección" if self.chosen == i else ""
-            self.query_one("#card" + side, Static).update(card(row, self.explain, accent))
+            self.query_one("#card" + side, Static).update(
+                card(
+                    row,
+                    self.explain,
+                    accent,
+                    self.option(1 - i),
+                    self.pair,
+                    self.size.width // 2 - 7,
+                )
+            )
             pane.scroll_home(animate=False)
             self.query_one("#pick" + side).disabled = not row or self.readonly
             self.query_one("#hear" + side).disabled = not row
+        self.query_one("#pin", Button).disabled = len(self.rows) < 2
         self.query_one("#model", Button).label = "D Ficha" if self.explain else "D Modelo"
 
+    def action_pin(self):
+        if self.busy or len(self.rows) < 2:
+            return
+        self.pinned = not self.pinned
+        self.query_one("#pin", Button).label = "F Soltar A" if self.pinned else "F Fijar A"
+        if self.failure:
+            self.fill_list()
+        self.message("A fija · ↑ ↓ o ← → cambian B" if self.pinned else "A libre · [ ] cambian A")
+
     def action_cycle(self, side, step):
+        if self.pinned and (side == 0 or len(self.rows) == 2):
+            if self.failure:
+                self.query_one("#picklist", DataTable).move_cursor(
+                    row=self.indices[1], animate=False
+                )
+            self.message("A fija · F para soltarla")
+            return
         if self.busy or len(self.rows) < 2:
             return
         self.stop_audio()
@@ -362,7 +442,9 @@ class Compare(ModalScreen[dict]):
             self.indices[side] = i
         self.refresh_cards()
         if self.failure:
-            self.query_one("#picklist", DataTable).move_cursor(row=self.indices[0], animate=False)
+            self.query_one("#picklist", DataTable).move_cursor(
+                row=self.indices[int(self.pinned)], animate=False
+            )
         self.show_actions()
 
     def action_fingerprints(self):
@@ -402,7 +484,9 @@ class Compare(ModalScreen[dict]):
             self.chosen = side
             self.refresh_cards()
             if self.direct:
-                self.action_install()
+                self.message(
+                    f"Elegiste {'AB'[side]} · R o Intro confirmar descarga · Ctrl+D descarga directa"
+                )
             elif self.option(side).get("local"):
                 self.message("R para confirmar el archivo local sin descargarlo de nuevo")
             else:
@@ -441,7 +525,9 @@ class Compare(ModalScreen[dict]):
             self.merge(items)
             if self.rows and len(self.rows) > n:
                 self.chosen = None
-                if self.failure:
+                if self.pinned:
+                    self.indices[1] = n
+                elif self.failure:
                     self.indices = [n, 0 if n else 1 if len(self.rows) > 1 else -1]
                 else:
                     self.indices[1] = max(1, n) if len(self.rows) > 1 else -1
@@ -468,6 +554,13 @@ class Compare(ModalScreen[dict]):
             failed = self.player.returncode != 0
             self.stop_audio()
             self.message("Error al reproducir el audio" if failed else "Fragmento terminado")
+        elif self.player and self.listen_side is not None:
+            remaining = max(
+                0, self.args.review_clip_seconds - int(time.monotonic() - self.play_start)
+            )
+            self.message(
+                f"♫ {'AB'[self.listen_side]} · fragmento al 30% · ~{remaining} s restantes · Espacio detener"
+            )
 
     def action_silence(self):
         self.stop_audio()
@@ -498,6 +591,7 @@ class Compare(ModalScreen[dict]):
                 if cancel.is_set():
                     _stop_player(player)
                 else:
+                    self.play_start = time.monotonic()
                     self.player = player
 
         try:
@@ -513,7 +607,13 @@ class Compare(ModalScreen[dict]):
                     f"No se pudo reproducir · {type(error).__name__}. Comprueba la fuente y ffplay."
                 )
 
-    def action_install(self):
+    def action_direct(self):
+        if self.direct and not self.query_one(Input).display:
+            if self.chosen is None:
+                self.chosen = int(self.pinned)
+            self.action_install(direct=True)
+
+    def action_install(self, *, direct=False):
         from .tui import Dialog
 
         if self.readonly:
@@ -521,8 +621,6 @@ class Compare(ModalScreen[dict]):
             return
         if self.busy:
             return
-        if self.failure and self.chosen is None and self.option(0):
-            self.chosen = 0
         if self.chosen is None:
             self.message("Selecciona primero A o B")
             return
@@ -565,7 +663,7 @@ class Compare(ModalScreen[dict]):
                 self.message("Verificando y guardando la selección…")
                 self.run_worker(self.commit(row))
 
-        if self.direct and not local:
+        if direct and self.direct and not local:
             confirm(True)
             return
         self.app.push_screen(
@@ -644,7 +742,7 @@ class Compare(ModalScreen[dict]):
         actions = {
             "back": self.action_back,
             "searchMore": self.action_search,
-            "neither": self.action_neither,
+            "pin": self.action_pin,
             "model": self.action_decisions,
             "fingerprints": self.action_fingerprints,
             "install": self.action_install,
