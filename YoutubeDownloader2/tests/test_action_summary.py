@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
 from rich.console import Console
 
-from ytdl_core.cli import action_summary
+from ytdl_core.cli import action_summary, report_unverified
 from ytdl_core.cli.action_summary import _quote, print_action_summary
 from ytdl_core.result import DownloadResult
 
@@ -32,7 +33,7 @@ def test_action_summary_suggests_retry_and_review() -> None:
     console = Console(record=True, width=200, color_system=None)
     results = [
         DownloadResult(artist="Artist", song="Song", reason="Network error"),
-        DownloadResult(artist="Artist", song="Other", status="downloaded"),
+        DownloadResult(artist="Artist", song="Other", status="downloaded", decision_needs_review=True),
     ]
 
     print_action_summary(
@@ -44,20 +45,20 @@ def test_action_summary_suggests_retry_and_review() -> None:
 
     text = console.export_text()
     assert "1 failed" in text
-    assert "1 unverified" in text
+    assert "1 recording alerts" in text
     assert "1 queued" in text
     assert f"--output {_quote(Path('downloads'))} --retry" in text
-    assert f"--file {_quote(Path('songs.json'))} --review" in text
+    assert f"--file {_quote(Path('songs.json'))} --review --review-only-suspects" in text
 
 
-def test_action_summary_reports_completed_library() -> None:
+def test_action_summary_treats_disabled_fingerprint_as_optional() -> None:
     console = Console(record=True, width=160, color_system=None)
     results = [
         DownloadResult(
             artist="Artist",
             song="Song",
             status="downloaded",
-            fingerprint_verified=True,
+            fingerprint_label="disabled",
         )
     ]
 
@@ -65,8 +66,32 @@ def test_action_summary_reports_completed_library() -> None:
 
     text = console.export_text()
     assert "1 completed" in text
-    assert "Library complete" in text
+    assert "1 without confirmation (optional)" in text
+    assert "No download failures or recording alerts in this batch" in text
     assert "--retry" not in text
+    assert "--review" not in text
+
+
+def test_recording_report_distinguishes_flags_from_missing_confirmation(tmp_path) -> None:
+    console = Console(record=True, width=160, color_system=None)
+    optional = DownloadResult("Artist", "Optional", status="downloaded", fingerprint_label="disabled")
+    alert = DownloadResult("Artist", "Alert", status="downloaded", decision_needs_review=True)
+    failed = DownloadResult("Artist", "Failed", status="failed", decision_needs_review=True)
+    report_unverified(console, [optional, alert, failed], tmp_path)
+
+    text = console.export_text()
+    assert "1 saved recordings with alerts in this batch" in text
+    assert "1 without independent confirmation (optional)" in text
+    assert "Artist -- Alert" in text and "Artist -- Failed" not in text
+
+    report = tmp_path / "not_verified.json"
+    rows = {row["song"]: row["suspect"] for row in json.loads(report.read_text(encoding="utf-8"))}
+    assert rows == {"Optional": False, "Alert": True, "Failed": True}
+
+    report_unverified(
+        console, [DownloadResult("Artist", "Alert", status="verified", selection_method="manual")], tmp_path
+    )
+    assert "Alert" not in {row["song"] for row in json.loads(report.read_text(encoding="utf-8"))}
 
 
 def test_action_summary_preserves_relevant_profile_settings() -> None:

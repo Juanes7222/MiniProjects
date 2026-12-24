@@ -36,6 +36,7 @@ from ..state import load_state, save_state
 from ..matching import media_id, platform, rule_key
 from ..json_io import write_json_atomic
 from ..utils import format_duration, migrate_legacy_audio_path
+from .review_status import file_missing, recording_alert, recording_confirmed
 
 _ACTIONS = ("accept", "delete", "redownload", "fingerprint", "listen", "skip")
 
@@ -84,28 +85,19 @@ def _build_candidates(
         if "::" not in key or (scope and key not in scope):
             continue
         finding = (audit or {}).get(key, {})
-        flagged = bool(finding.get("codes"))
-        if (
-            (entry.get("fingerprint_verified") or entry.get("human_verified"))
-            and not entry.get("decision_needs_review")
-            and not flagged
-        ):
+        suspect = file_missing(finding) or recording_alert(entry, finding)
+        if recording_confirmed(entry) and not suspect:
             continue
         fp = entry.get("file_path")
         path = Path(fp) if fp else None
         if path and migrate:
             path = migrate_legacy_audio_path(path)
         if not path or not path.is_file():
-            if not entry.get("decision_needs_review") and not flagged:
+            if not suspect:
                 continue
             path = None
         elif migrate:
             entry["file_path"] = str(path)
-        suspect = bool(
-            flagged
-            or entry.get("decision_needs_review")
-            or (entry.get("fingerprint_confidence") or 0) > 0
-        )
         if only_suspects and not suspect:
             continue
         artist, song = key.split("::", 1)
@@ -306,7 +298,7 @@ def _render(
     entry, path = cand["entry"], cand["path"]
     dur = _duration_of(path) if path else 0
     size = _format_bytes(path.stat().st_size) if path else "--"
-    flag = " [red]SUSPECT[/red]" if cand["suspect"] else ""
+    flag = " [yellow]Con alerta[/yellow]" if cand["suspect"] else " [dim]Sin confirmar · opcional[/dim]"
     title = f"{cand['artist']} -- {cand['song']}"
     if len(title) > width:
         title = title[: width - 1] + "\u2026"
@@ -323,7 +315,7 @@ def _render(
     if "priority" in cand:
         reason = ", ".join(cand["reasons"]) or "diversidad de artistas"
         console.print(f"  Prioridad {cand['priority']:.2f} · {reason}", markup=False)
-    console.print(f"  [yellow]fingerprint:[/yellow] {_fingerprint_text(entry)}")
+    console.print(f"  [dim]Huella acústica · {_fingerprint_text(entry)}[/dim]")
     console.print(f"  [dim]{last_action}[/dim]")
     console.print()
     console.print(
@@ -367,10 +359,8 @@ def run_interactive_review(
     if not candidates:
         console.print(
             Panel(
-                "[green]No unverified files to review.[/green]\n"
-                "(All downloaded files were confirmed by fingerprint, or nothing to review "
-                "in this output dir.)",
-                title="[bold green] Review Complete[/bold green]",
+                "[green]No hay canciones para revisar con el filtro actual.[/green]",
+                title="[bold green]Revisión[/bold green]",
                 border_style="green",
             )
         )
@@ -600,13 +590,14 @@ def _regenerate_not_verified(
     for key, entry in state.get("downloads", {}).items():
         if scope and key not in scope:
             continue
-        if (entry.get("fingerprint_verified") or entry.get("human_verified")) and not entry.get(
-            "decision_needs_review"
-        ):
+        if "::" not in key:
+            continue
+        suspect = recording_alert(entry)
+        if recording_confirmed(entry) and not suspect:
             continue
         status = entry.get("status")
         fp = entry.get("file_path")
-        if not entry.get("decision_needs_review") and (
+        if not suspect and (
             status not in ("downloaded", "verified") or not fp
         ):
             continue
@@ -618,9 +609,7 @@ def _regenerate_not_verified(
                 "file_path": fp,
                 "fingerprint": entry.get("fingerprint_label") or "not attempted",
                 "composite_score": 0,
-                "suspect": bool(
-                    entry.get("decision_needs_review") or entry.get("fingerprint_confidence", 0) > 0
-                ),
+                "suspect": suspect,
             }
         )
     rows.sort(key=lambda r: (not r["suspect"], r["artist"], r["song"]))

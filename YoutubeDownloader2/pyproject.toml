@@ -76,6 +76,7 @@ packages = ["ytdl_core"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "tools/jev.mts" = "ytdl_core/tools/jev.mts"
+"auditoria_song/revision200/pendientes.csv" = "ytdl_core/data/pending-revision200.csv"
 
 [tool.ruff]
 line-length = 100

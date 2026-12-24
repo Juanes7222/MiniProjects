@@ -90,6 +90,32 @@ de un mismo artista se procesan una vez. La simulación consulta las fuentes y
 puede actualizar la caché y el historial local. La descarga usa el motor habitual.
 Puedes añadir `--decider` o `--kev` para usar el proveedor local que tengas configurado.
 
+## Pendientes de la auditoría
+
+Pulsa **6** o abre **Pendientes** en la barra superior para revisar las 181
+solicitudes [en reserva](../auditoria_song/revision200/pendientes.csv). Filtra
+por motivo o estado y usa las flechas para cambiar de fila. El detalle muestra
+la explicación de la auditoría y las referencias disponibles.
+
+Pulsa **Intro** en una fila para guardar la resolución. Puedes marcarla como
+identificada, ya en la lista, descartada o aplazada. En los dos primeros casos,
+anota qué pista corresponde a la solicitud. Para reabrirla, elige **Sin revisar**
+y guarda. Las decisiones se registran en el historial de
+la biblioteca elegida (`.ytdl-history.sqlite3`). Al abrir la bandeja de nuevo en
+esa biblioteca se recuperan los filtros y la última fila seleccionada.
+
+Para preparar cambios a la lista, revisa el artista y el título al marcar una
+canción como **Identificada**. Las identificaciones guardadas antes de añadir
+esos campos toman el artista y el título de la solicitud hasta que los edites.
+Pulsa **Exportar propuesta** para abrir la vista previa de las altas
+identificadas de toda la bandeja. Las pestañas **Se añadirán** y **Duplicadas**
+muestran las canciones de cada grupo. Para las duplicadas, el panel indica si
+ya figuran en la lista base o se repiten dentro de la propuesta.
+
+Pulsa **Confirmar exportación** para guardar `song.propuesta-*.json` en la
+carpeta de la biblioteca. Puedes abrir ese archivo como cualquier lista del
+panel. **Esc** vuelve a la bandeja sin exportar y `song.json` se conserva.
+
 ## Trabajos en paralelo
 
 ![Trabajos simultáneos y detalle de una descarga con datos simulados](workers.svg)
@@ -329,7 +355,7 @@ opciones avanzadas de la CLI, credenciales ni transferencias por bytes.
 | `E` | Alternar entre fallidas y todas las descargas |
 | `/`, Intro, Esc | Buscar, volver a la tabla y limpiar el filtro |
 | `W` | Alternar en curso, esperas, fallidas y todas |
-| `F` | Alternar todas, en curso, por revisar, fallidas, listas y esperas |
+| `F` | Alternar todas, en curso, con alertas, fallidas, completadas y esperas |
 | `P` | Pausar o reanudar la entrada de canciones. Las que ya empezaron continúan |
 | `R` | Durante el lote, elegir una grabación fallida. Al finalizar, reintentar la búsqueda automática |
 | `A` | En el inspector de una fallida, descargar el candidato visible. En Revisión, aceptar el archivo local con confirmación |
@@ -347,6 +373,19 @@ medio de inferencia de las canciones terminadas. Los datos de GPU y VRAM
 corresponden a la primera GPU NVIDIA cuando NVML está disponible.
 
 ## Datos y límites
+
+En **Descargas**, **Guardadas** cuenta los archivos completados del lote.
+**Descargada ⚠** indica que el archivo se guardó y que hay una señal sobre la
+grabación que conviene comprobar. El inspector muestra la señal y el estado
+de la huella acústica. Una huella desactivada o sin coincidencia queda como
+información, salvo que haya otra señal de selección o de auditoría.
+**Fallida** identifica un intento que no terminó y tiene su propio filtro.
+
+En **Revisión** se muestran primero las alertas. Los archivos **sin
+confirmar** se ofrecen para comprobación opcional. **Sin archivo** indica
+que una descarga registrada ya no está disponible en disco. **Comprobada**
+indica que se revisó el archivo. **Verificada** se usa cuando consta también
+una confirmación de la grabación por huella o revisión manual.
 
 **Biblioteca** consulta el estado del directorio de salida. **Revisión** se limita
 a la lista indicada. **Historial** guarda las decisiones del panel, incluidas las

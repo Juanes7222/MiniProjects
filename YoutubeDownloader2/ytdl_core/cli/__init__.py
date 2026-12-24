@@ -30,10 +30,13 @@ from typing import TYPE_CHECKING
 
 from ..core import MusicDownloader
 from ..decider_server import DeciderServerError, DeciderServerManager
+from ..json_io import write_json_atomic
 from ..kev_server import KevServerError, KevServerManager
 from ..result import DownloadResult
 from ..fingerprint import configure_fpcalc
+from ..state import PRESENT_STATUSES
 from ..utils import check_ffmpeg
+from .review_status import recording_alert, recording_confirmed
 
 if TYPE_CHECKING:
     from rich.console import Console
@@ -53,22 +56,15 @@ def __getattr__(name: str):
 
 
 def report_unverified(console: "Console", results: list[DownloadResult], output_dir: Path) -> None:
-    """Merge into not_verified.json the downloaded songs that AcoustID could
-    not confirm (keyed by artist::song), and show a block listing them so the
-    user can review them manually. Never clobbers previous runs."""
+    """Preserve outstanding recording evidence and report alerts for this batch."""
+    from rich.markup import escape
     from rich.panel import Panel
 
-    unverified = [
-        r
-        for r in results
-        if r.decision_needs_review
-        or (r.status in ("downloaded", "verified") and not r.fingerprint_verified)
-    ]
-    if not unverified:
+    relevant = [r for r in results if r.status in PRESENT_STATUSES or r.decision_needs_review]
+    if not relevant:
         return
 
     out_file = Path(output_dir) / "not_verified.json"
-    out_file.parent.mkdir(parents=True, exist_ok=True)
     merged: dict[str, dict] = {}
     if out_file.exists():
         try:
@@ -78,8 +74,20 @@ def report_unverified(console: "Console", results: list[DownloadResult], output_
                     merged[key] = entry
         except (json.JSONDecodeError, OSError):
             pass
-    for r in unverified:
+    saved_alerts: list[DownloadResult] = []
+    optional = 0
+    for r in relevant:
         key = f"{r.artist}::{r.song}"
+        row = vars(r)
+        suspect = recording_alert(row)
+        if not suspect and recording_confirmed(row):
+            merged.pop(key, None)
+            continue
+        if r.status in PRESENT_STATUSES:
+            if suspect:
+                saved_alerts.append(r)
+            else:
+                optional += 1
         merged[key] = {
             "artist": r.artist,
             "song": r.song,
@@ -87,22 +95,24 @@ def report_unverified(console: "Console", results: list[DownloadResult], output_
             "fingerprint": r.fingerprint_label or "not attempted",
             "composite_score": r.composite_score,
             "reason": r.reason,
-            "suspect": r.decision_needs_review,
+            "suspect": suspect,
         }
-    data = list(merged.values())
-    with out_file.open("w", encoding="utf-8") as fh:
-        json.dump(data, fh, indent=2, ensure_ascii=False)
+    if merged or out_file.exists():
+        write_json_atomic(out_file, list(merged.values()))
 
+    if not saved_alerts:
+        return
     console.print(
         Panel(
-            f"[yellow]{len(data)} songs need review or fingerprint verification.[/yellow]\n"
-            f"Full list saved to: [cyan]{out_file.resolve()}[/cyan]\n\n"
+            f"[yellow]{len(saved_alerts)} saved recordings with alerts in this batch.[/yellow]\n"
+            f"[dim]{optional} without independent confirmation (optional).[/dim]\n"
+            f"Recording report: [cyan]{escape(str(out_file.resolve()))}[/cyan]\n\n"
             + "\n".join(
-                f"  - [bold]{r.artist} -- {r.song}[/bold] ({r.fingerprint_label or 'not attempted'})"
-                for r in unverified[:25]
+                f"  - [bold]{escape(r.artist)} -- {escape(r.song)}[/bold]"
+                for r in saved_alerts[:25]
             )
-            + (f"\n  ... and {len(unverified) - 25} more" if len(unverified) > 25 else ""),
-            title="[bold yellow] Fingerprint Not Verified[/bold yellow]",
+            + (f"\n  ... and {len(saved_alerts) - 25} more" if len(saved_alerts) > 25 else ""),
+            title="[bold yellow]Recording Alerts[/bold yellow]",
             border_style="yellow",
         )
     )

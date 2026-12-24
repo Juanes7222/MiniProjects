@@ -12,7 +12,7 @@ import pytest
 from ytdl_core.cli.arg_parser import parse_args
 from ytdl_core.cli.review import _duration_of
 from ytdl_core.cli.tui import Dashboard
-from ytdl_core.cli.tui_detail import label
+from ytdl_core.cli.tui_detail import details, label
 from ytdl_core.cli.tui_events import TerminalEvents, plain
 from ytdl_core.cli.tui_session import History, feedback, library, run_batch
 from ytdl_core.config import Config
@@ -130,6 +130,91 @@ def test_denied_after_selection_is_visible_and_searchable(tmp_path):
             assert app.visible(PAIR)
             saved = app.history.detail(app.history.recent()[0][0])
             assert "reason" not in saved and label(saved) == "HTTP 403"
+
+    asyncio.run(scenario())
+
+
+def test_download_status_is_independent_of_recording_alerts(tmp_path):
+    artist = PAIR[0]
+    plain_pair, alert_pair, failed_pair = ((artist, name) for name in ("Normal", "Dudosa", "Fallida"))
+    songs = {artist: [pair[1] for pair in (plain_pair, alert_pair, failed_pair)]}
+    sink = TerminalEvents()
+    results = [
+        DownloadResult(*plain_pair, status="downloaded", fingerprint_label="disabled"),
+        DownloadResult(*alert_pair, status="downloaded", decision_needs_review=True, fingerprint_label="disabled"),
+        DownloadResult(*failed_pair, status="failed", decision_needs_review=True, reason="No candidate"),
+    ]
+
+    def producer(*args, **kwargs):
+        for result in results:
+            sink.on_result(result)
+        return results
+
+    async def scenario():
+        app = Dashboard(make_args(tmp_path), Config(), songs, sink, Mock(download_batch=producer))
+        async with app.run_test(size=(132, 38)) as pilot:
+            await finish(app, pilot)
+            summary = app.home.query_one("#summary").content.plain
+            assert "2 guardadas" in summary and "1 fallo" in summary and "1 con alertas" in summary
+            assert app.cell(plain_pair, "state").plain == "Descargada"
+            alert_cell = app.cell(alert_pair, "state").plain
+            assert "Descargada" in alert_cell and "⚠" in alert_cell
+            app.filter_index = 2
+            assert [pair for pair in app.queue if app.visible(pair)] == [alert_pair]
+            app.filter_index = 3
+            assert [pair for pair in app.queue if app.visible(pair)] == [failed_pair]
+
+            normal = details(plain_pair, app.queue[plain_pair], [], 0, [], "cyan").plain
+            assert "Grabación sin confirmación independiente" in normal
+            assert "Huella acústica" in normal and "Desactivada" in normal
+            alert = details(alert_pair, app.queue[alert_pair], [], 0, [], "cyan").plain
+            assert "Descargada" in alert and "Grabación con alerta" in alert
+            assert label({"status": "verified", "fingerprint_label": "disabled"}) == "Comprobada"
+            assert label({"status": "verified", "human_verified": True}) == "Verificada"
+
+            await pilot.resize_terminal(95, 38)
+            await pilot.pause()
+            summary = app.home.query_one("#summary").content
+            assert "2 guardadas" in summary.plain and "1 con alertas" in summary.plain
+            assert summary.cell_len <= 95
+
+    asyncio.run(scenario())
+
+
+def test_review_distinguishes_missing_files_from_recording_alerts(tmp_path):
+    artist = PAIR[0]
+    folder = tmp_path / artist
+    folder.mkdir()
+    songs = {artist: ["Opcional", "Dudosa", "Ausente"]}
+    records = {}
+    for i, title in enumerate(songs[artist]):
+        path = folder / f"{title}.mp3"
+        if title != "Ausente":
+            path.touch()
+        records[f"{artist}::{title}"] = {
+            "status": "downloaded",
+            "source": "youtube",
+            "source_title": title,
+            "final_candidate_id": f"test-id-{i:03d}",
+            "file_path": str(path),
+            "fingerprint_label": "disabled",
+            "decision_needs_review": title == "Dudosa",
+        }
+    config = Config()
+    save_state({"downloads": records}, tmp_path, config.STATE_FILE)
+
+    async def scenario():
+        app = Dashboard(make_args(tmp_path, "--review"), config, songs, TerminalEvents(), Mock())
+        async with app.run_test(size=(132, 38)):
+            summary = app.home.query_one("#summary").content.plain
+            assert "2 con alertas" in summary and "1 sin confirmar (opcional)" in summary
+            assert app.keys[-1] == (artist, "Opcional")
+            assert app.cell((artist, "Ausente"), "state").plain == "Sin archivo"
+            assert "⚠" in app.cell((artist, "Dudosa"), "state").plain
+            assert app.cell((artist, "Opcional"), "state").plain == "Descargada"
+            missing_detail = app.content.content.plain
+            assert "El archivo registrado ya no está disponible" in missing_detail
+            assert "Grabación con alerta" not in missing_detail
 
     asyncio.run(scenario())
 

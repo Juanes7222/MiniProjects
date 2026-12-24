@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import sqlite3
 import time
 from collections import Counter, defaultdict, deque
 from pathlib import Path
@@ -17,20 +19,24 @@ from textual.screen import ModalScreen
 from textual.theme import Theme
 from textual.widgets import Button, DataTable, Footer, Input, RichLog, Static
 
+from ..state import PRESENT_STATUSES
 from ..utils import normalize_title, sanitize_filename
 from .review import _play_clip, _stop_player
+from .review_status import file_missing, recording_alert
 from .tui_detail import details, label
 from .tui_events import Pair, TerminalEvents, failure_code, plain
 from .tui_workers import FILTER_WAIT, VIEWS as WORKER_VIEWS, Workers, Throughput, clock
 from .tui_session import History, Monitor, feedback, library, run_batch
 
 VIEWS = ("Descargas", "Revisión", "Biblioteca", "Historial", "Ajustes")
-FILTERS = ("Todas", "En curso", "Revisar", "Fallidas", "Listas", "En espera o sin avance")
+FILTERS = ("Todas", "En curso", "Con alertas", "Fallidas", "Completadas", "En espera o sin avance")
 HELP = """1–5     Cambiar de vista
+6       Abrir pendientes de la auditoría
 ↑ ↓     Elegir canción    ·    Tab cambia el foco
 /       Buscar por título, artista, fuente o estado
 W       Todas → En curso → En espera o sin avance → Fallidas
 F       Alternar filtro en la cola
+⚠       Alerta sobre la grabación · Estado indica qué ocurrió con el archivo
 Intro   Ampliar el detalle    ·    Esc vuelve o limpia
 [ ]     Comparar candidatos    ·    ↑ ↓ desplazan el detalle
 C       Comparación A/B, escuchar, buscar y elegir
@@ -94,6 +100,7 @@ class Dashboard(App[None]):
         Binding("ctrl+q", "leave", "Salir", priority=True, show=False),
         Binding("ctrl+c", "leave", "Salir", priority=True, show=False),
         *[Binding(str(i), f"view({i})", name, show=False) for i, name in enumerate(VIEWS, 1)],
+        Binding("6", "pending_inbox", "Pendientes", show=False),
         *[
             Binding(key, action, "", show=False)
             for key, action in (
@@ -229,6 +236,7 @@ class Dashboard(App[None]):
         with Horizontal(id="tabs"):
             for i, name in enumerate(VIEWS, 1):
                 yield Button(f"{i}  {name}", id=f"tab{i}")
+            yield Button("6 Pendientes", id="pending-tab")
         yield Static(id="summary")
         yield Static(id="workers")
         with Horizontal(id="body"):
@@ -258,6 +266,8 @@ class Dashboard(App[None]):
 
     def on_mount(self):
         self.home = self.screen
+        self.summary_widget = self.query_one("#summary", Static)
+        self.resources_widget = self.query_one("#resources", Static)
         self.panel = self.query_one("#workers", Static)
         self.table = self.full = self.query_one("#list", DataTable)
         self.subset = self.query_one("#subset", DataTable)
@@ -331,6 +341,8 @@ class Dashboard(App[None]):
                 self.notify("Error al escribir el registro", severity="error")
 
     def tick(self):
+        if not self.summary_widget.is_attached:
+            return
         if self.player and self.player.poll() is not None:
             self.player = self.playing = None
         if self.running:
@@ -347,14 +359,13 @@ class Dashboard(App[None]):
             if inference:
                 self.resources += f"   IA {sum(inference) / len(inference):.0f} ms"
             self.resources += f"   {graph}  {sum(self.speed.values()) / 2**20:.1f} MiB/s"
-        header = self.home.query_one("#resources", Static)
         if self.size.width < 105 or len(self.resources) > self.size.width - 30:
             parts = self.resources.split("   ")[:3]
             speed = f"{sum(self.speed.values()) / 2**20:.1f} MiB/s"
             while parts and len("   ".join([*parts, speed])) > self.size.width - 28:
                 parts.pop()
             self.resources = "   ".join([*parts, speed])
-        header.update(
+        self.resources_widget.update(
             Text(self.resources if not self.simple else "", no_wrap=True, overflow="ellipsis")
         )
         self.summary()
@@ -426,22 +437,52 @@ class Dashboard(App[None]):
         )
         accent = self.current_theme.accent or "cyan"
         bar = Text(no_wrap=True, overflow="ellipsis")
-        if self.args.review:
+        if self.view == 2:
+            alerts = sum(bool(candidate.get("suspect")) for candidate in self.pending.values())
+            optional = len(self.pending) - alerts
+            bar.append(f"{alerts} con alertas", "yellow" if alerts else "dim")
             bar.append(
-                f"{len(self.pending)} por revisar   ·   {len(self.records)} registros", accent
+                f"   ·   {optional} sin confirmar (opcional)   ·   {len(self.records)} registros",
+                "dim",
             )
         else:
             bar.append(f"{state}  ", "bold " + accent if not self.failure else "bold red")
-            width = 17 if self.size.width >= 100 else 8
-            n = int(width * done / max(1, total))
-            bar.append("━" * n, accent)
-            bar.append("─" * (width - n), "dim")
+            if self.size.width >= 120:
+                width = 17
+                n = int(width * done / max(1, total))
+                bar.append("━" * n, accent)
+                bar.append("─" * (width - n), "dim")
             bar.append(f"  {done}/{total}   {elapsed // 60:02d}:{elapsed % 60:02d}   ")
-            if self.size.width >= 95:
-                if not self.args.dry_run:
-                    bar.append(
-                        f"✓ {counts['downloaded'] + counts['verified']}   ↷ {counts['skipped']}   "
-                    )
+            if self.size.width >= 70 and not self.args.dry_run:
+                saved = counts["downloaded"] + counts["verified"]
+                bar.append(f"{saved} {'comprobadas' if self.args.verify else 'guardadas'}   ")
+            failures = counts["failed"]
+            bar.append(
+                f"{failures} {'fallo' if failures == 1 else 'fallos'}   ",
+                "bold red" if failures else "dim",
+            )
+            if self.args.dry_run:
+                bar.append(
+                    f"{counts['unmatched']} sin propuesta",
+                    "yellow" if counts["unmatched"] else "dim",
+                )
+            elif self.mode == "Descarga":
+                alerts = sum(
+                    row.get("status") in PRESENT_STATUSES and self.has_recording_alert(pair, row)
+                    for pair, row in self.queue.items()
+                )
+                bar.append(f"{'⚠ ' if alerts else ''}{alerts} con alertas", "yellow" if alerts else "dim")
+
+            def extra(message, style="dim"):
+                if bar.cell_len + len(message) + 3 <= self.size.width - 2:
+                    bar.append(f"   {message}", style)
+
+            if failures and self.size.width >= 110:
+                denied = sum(r.get("failure_code") == "http_403" for r in self.queue.values())
+                if denied:
+                    extra(f"{denied} HTTP 403", "bold yellow")
+                if self.mode == "Descarga":
+                    extra("E Ver", accent)
             if self.running:
                 eta = self.throughput.estimate(
                     time.monotonic(),
@@ -450,28 +491,12 @@ class Dashboard(App[None]):
                     not self.sink.ready.is_set(),
                 )
                 if eta and self.size.width >= 75:
-                    bar.append(f"~{eta}   ", "dim")
-            failures = counts["failed"]
-            bar.append(
-                f"{failures} {'fallo' if failures == 1 else 'fallos'}   ",
-                "bold red" if failures else "dim",
-            )
-            if failures and self.size.width >= 110:
-                if self.mode == "Descarga":
-                    bar.append("E Ver   ", accent)
-                denied = sum(r.get("failure_code") == "http_403" for r in self.queue.values())
-                if denied:
-                    bar.append(f"{denied} HTTP 403   ", "bold yellow")
-            if self.args.dry_run:
-                bar.append(
-                    f"{counts['unmatched']} sin propuesta",
-                    "yellow" if counts["unmatched"] else "dim",
-                )
-            else:
-                bar.append(f"{len(self.pending)} por revisar", "yellow" if self.pending else "dim")
+                    extra(f"~{eta}")
+            if not self.args.dry_run and self.size.width >= 95:
+                extra(f"{counts['skipped']} omitidas")
         if self.playing:
             bar.append(f"   ♫ {plain(self.playing[1])}", accent)
-        self.home.query_one("#summary", Static).update(bar)
+        self.summary_widget.update(bar)
 
     def drain(self):
         dirty = set()
@@ -657,6 +682,15 @@ class Dashboard(App[None]):
             return self.past[key]
         return key, (self.queue if self.view == 1 else self.records)[key]
 
+    def has_recording_alert(self, pair, row):
+        status = row.get("status")
+        if status == "preview":
+            return bool(row.get("decision_needs_review"))
+        if self.view == 1 and status not in PRESENT_STATUSES:
+            return False
+        audit = self.pending.get(pair, {}).get("audit") if self.view in (2, 3) or not self.running else None
+        return recording_alert(row, audit)
+
     def visible(self, key):
         pair, row = self.item(key)
         if self.view == 1 and self.filter_index:
@@ -665,9 +699,9 @@ class Dashboard(App[None]):
             if not (
                 False,
                 job and not job.wait,
-                row.get("decision_needs_review") or status == "unmatched" or pair in self.pending,
+                (self.args.dry_run and status == "unmatched") or self.has_recording_alert(pair, row),
                 status == "failed",
-                status in ("verified", "downloaded", "preview", "skipped"),
+                status in (*PRESENT_STATUSES, "preview"),
                 job and job.waiting(time.monotonic()),
             )[self.filter_index]:
                 return False
@@ -688,20 +722,23 @@ class Dashboard(App[None]):
         color = ""
         job = self.work.jobs.get(pair) if self.view == 1 else None
         if col == "state":
+            alert = self.view in (1, 2, 3) and self.has_recording_alert(pair, row)
+            missing = self.view in (2, 3) and file_missing(self.pending.get(pair, {}).get("audit"))
             if state == "Descargando" and "percent" in row:
                 n = round(row["percent"] / 20)
                 meter = "━" * n + "─" * (5 - n) if self.cols[col] >= 14 else ""
                 state = f"↓ {row['percent']:.1f}% {meter}"
             if job and job.stalled(time.monotonic()):
                 state = "⚠ Sin avance"
-            if row.get("status") == "failed" or state == "Rechazada":
-                color = "bold #fa8589" if self.current_theme.dark else "bold #9b2735"
-            elif (
-                (job and job.waiting(time.monotonic()))
-                or state in ("Revisar", "Sin propuesta")
-                or self.view == 2
-            ):
+            if missing:
+                state = "Sin archivo"
                 color = "#f5af54" if self.current_theme.dark else "#874405"
+            elif row.get("status") == "failed" or state == "Rechazada":
+                color = "bold #fa8589" if self.current_theme.dark else "bold #9b2735"
+            elif alert or (job and job.waiting(time.monotonic())) or state == "Sin propuesta":
+                color = "#f5af54" if self.current_theme.dark else "#874405"
+                if alert and row.get("status") in PRESENT_STATUSES:
+                    state = f"{state} ⚠" if self.cols[col] >= 12 else f"⚠{state}"
             elif state == "En cola":
                 color = "dim"
             elif state != "Omitida":
@@ -753,7 +790,7 @@ class Dashboard(App[None]):
             self.cols["time"] = 6
         if width >= 83:
             self.cols["source"] = 12
-        self.cols["state"] = min(15, max(10, width // 4))
+        self.cols["state"] = min(15, max(11, width // 4))
         room = max(18, width - sum(self.cols.values()) - 2 * (len(self.cols) + 2))
         self.cols["artist"] = int(room * 0.45)
         self.cols["song"] = room - self.cols["artist"]
@@ -821,14 +858,15 @@ class Dashboard(App[None]):
             self.content.update(Text("Selecciona una canción", style="dim"))
             return
         pair, row = self.item(key)
-        if self.view in (2, 3) and pair in self.pending:
+        if (self.view in (2, 3) or (self.view == 1 and not self.running)) and pair in self.pending:
             pending = self.pending[pair]
-            row = dict(
-                row,
-                audit=pending.get("audit"),
-                review_priority=pending.get("priority"),
-                review_reasons=pending.get("reasons"),
-            )
+            if self.view != 1 or row.get("status") in PRESENT_STATUSES:
+                row = dict(
+                    row,
+                    audit=pending.get("audit"),
+                    review_priority=pending.get("priority"),
+                    review_reasons=pending.get("reasons"),
+                )
         if self.view == 4:
             row = self.history.detail(key)
             candidates = row.get("candidates", [])
@@ -927,6 +965,9 @@ class Dashboard(App[None]):
                 else f"{i} {name[:4]}"
             )
             tab.set_class(i == self.view, "current")
+        self.home.query_one("#pending-tab", Button).label = (
+            "6 Pendientes" if width >= 90 else "6 Pend."
+        )
         for name in ("accept", "reject", "prev", "next", "detail"):
             self.home.query_one("#" + name).display = (
                 self.view == 2
@@ -968,11 +1009,12 @@ class Dashboard(App[None]):
         self.search.display = False
         self.focused_key = None
         self.filter_index = 0
-        if index == 4 or (index == 3 and self.running):
+        if index == 4 or (index in (2, 3) and self.running):
             self.reload_records()
         self.keys = []
         self.layout_panels()
         self.worker_panel()
+        self.summary()
         if index == 5:
             self.home.query_one("#settings").focus()
         else:
@@ -987,6 +1029,9 @@ class Dashboard(App[None]):
 
     def on_button_pressed(self, event):
         key = event.button.id
+        if key == "pending-tab":
+            self.action_pending_inbox()
+            return
         if key.startswith("tab"):
             self.action_view(int(key[-1]))
             return
@@ -1003,6 +1048,28 @@ class Dashboard(App[None]):
             "theme": self.action_themes,
         }
         actions[key]()
+
+    def action_pending_inbox(self):
+        from ..pending_review import PendingReviewStore, load_pending_audit
+        from .tui_pending import PendingInbox
+
+        if self.screen is not self.home:
+            return
+        if self.history.db is None:
+            self.notify(self.history.error, severity="error")
+            return
+        try:
+            entries = load_pending_audit()
+            source = self.args.file
+            if not source or source.name.casefold() != "song.json":
+                source = Path("song.json")
+            inbox = PendingInbox(
+                entries, PendingReviewStore(self.history.db), self.history, source, self.args.output
+            )
+        except (OSError, ValueError, KeyError, csv.Error, sqlite3.Error) as exc:
+            self.notify(f"No se pudo abrir la bandeja · {exc}", severity="error")
+            return
+        self.push_screen(inbox)
 
     def action_find(self):
         if self.view != 5:
@@ -1398,6 +1465,10 @@ class Dashboard(App[None]):
         )
         for i, name in enumerate(VIEWS, 1):
             yield SystemCommand(name, f"Abrir {name}", lambda i=i: self.action_view(i))
+        yield SystemCommand(
+            "Pendientes de la auditoría", "Filtrar solicitudes y guardar resoluciones",
+            self.action_pending_inbox,
+        )
         for title, cmd in [
             ("Buscar en la tabla", self.action_find),
             ("Ampliar el inspector", self.action_inspect),

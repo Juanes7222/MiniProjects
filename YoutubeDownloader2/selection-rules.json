@@ -3,5 +3,154 @@
     "reject": [
       "youtube:0O2XfbxNIPc"
     ]
+  },
+  "Abraham Zelada::Mi Ofrenda Hoy": {
+    "accept": [
+      "soundcloud:61831080"
+    ],
+    "history": [
+      {
+        "event": "feedback",
+        "time": "2026-12-24T03:07:44.517102+00:00",
+        "decision_id": "caa181af0aa04d3581ee9e55d691b353",
+        "artist": "Abraham Zelada",
+        "song": "Mi Ofrenda Hoy",
+        "media": "soundcloud:61831080",
+        "accepted": true,
+        "channel_id": "",
+        "training": {
+          "media": "soundcloud:61831080",
+          "features": {
+            "title": 1.0,
+            "credit": 0.0,
+            "catalog": 0.0,
+            "duration": 0.0,
+            "trust": 0.0,
+            "retrieval": 0.4,
+            "edition_risk": 0.0,
+            "duration_proximity": 0.0
+          },
+          "competition": null,
+          "provider": "Decider",
+          "model": "decider-4b-v2",
+          "contract": 7,
+          "score": 0.89453
+        }
+      }
+    ]
+  },
+  "Abraham Zelada::Mi Proveedor": {
+    "accept": [
+      "youtube:Seztuw3IjRA"
+    ],
+    "feedback_channels": {
+      "youtube:Seztuw3IjRA": "UC1cJN8TpmWdDuD6Z3yNJqgw"
+    },
+    "youtube_id": "Seztuw3IjRA",
+    "history": [
+      {
+        "event": "feedback",
+        "time": "2026-12-24T03:10:30.759369+00:00",
+        "decision_id": "dd21738058624f459b1505152f20a27e",
+        "artist": "Abraham Zelada",
+        "song": "Mi Proveedor",
+        "media": "youtube:Seztuw3IjRA",
+        "accepted": true,
+        "channel_id": "UC1cJN8TpmWdDuD6Z3yNJqgw",
+        "training": {
+          "media": "youtube:Seztuw3IjRA",
+          "features": {
+            "title": 1.0,
+            "credit": 1.0,
+            "catalog": 1.0,
+            "duration": 0.0,
+            "trust": 0.0,
+            "retrieval": 1.0,
+            "edition_risk": 0.0,
+            "duration_proximity": 0.0
+          },
+          "competition": null,
+          "provider": "Decider",
+          "model": "decider-4b-v2",
+          "contract": 7,
+          "score": 0.959965
+        }
+      }
+    ]
+  },
+  "Abraham Zelada::Ama a Tu Hermano": {
+    "accept": [
+      "youtube:9GAcbZjIwiU"
+    ],
+    "feedback_channels": {
+      "youtube:9GAcbZjIwiU": "UC1cJN8TpmWdDuD6Z3yNJqgw"
+    },
+    "youtube_id": "9GAcbZjIwiU",
+    "history": [
+      {
+        "event": "feedback",
+        "time": "2026-12-24T03:13:41.914000+00:00",
+        "decision_id": "c9242225a7c04a5a8c373288defa2a6d",
+        "artist": "Abraham Zelada",
+        "song": "Ama a Tu Hermano",
+        "media": "youtube:9GAcbZjIwiU",
+        "accepted": true,
+        "channel_id": "UC1cJN8TpmWdDuD6Z3yNJqgw",
+        "training": {
+          "media": "youtube:9GAcbZjIwiU",
+          "features": {
+            "title": 1.0,
+            "credit": 1.0,
+            "catalog": 1.0,
+            "duration": 0.0,
+            "trust": 0.0,
+            "retrieval": 1.0,
+            "edition_risk": 0.0,
+            "duration_proximity": 0.0
+          },
+          "competition": null,
+          "provider": "Decider",
+          "model": "decider-4b-v2",
+          "contract": 7,
+          "score": 0.9589099999999999
+        }
+      }
+    ]
+  },
+  "Dauny::Nada Imposible (feat. Abel Zavala)": {
+    "accept": [
+      "youtube:3_1POV9xFHM"
+    ],
+    "youtube_id": "3_1POV9xFHM",
+    "history": [
+      {
+        "event": "feedback",
+        "time": "2026-12-24T03:18:08.704937+00:00",
+        "decision_id": null,
+        "artist": "Dauny",
+        "song": "Nada Imposible (feat. Abel Zavala)",
+        "media": "youtube:3_1POV9xFHM",
+        "accepted": true,
+        "channel_id": "",
+        "training": {
+          "media": "youtube:3_1POV9xFHM",
+          "features": {
+            "title": 1.0,
+            "credit": 0.0,
+            "catalog": 0.0,
+            "duration": 0.0,
+            "trust": 0.0,
+            "retrieval": 0.4,
+            "edition_risk": 0.0,
+            "duration_proximity": 0.0
+          },
+          "competition": null,
+          "provider": "Decider",
+          "model": "decider-4b-v2",
+          "contract": 7,
+          "score": 0.8711949999999999
+        }
+      }
+    ]
   }
 }

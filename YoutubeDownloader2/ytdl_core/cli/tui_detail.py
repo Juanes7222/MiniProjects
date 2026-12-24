@@ -6,7 +6,15 @@ from rich.text import Text
 
 from ..active_review import priority
 from ..adaptive import EDITIONS, reason_text
+from ..state import PRESENT_STATUSES
 from ..utils import format_duration
+from .review_status import (
+    file_missing,
+    fingerprint_message,
+    manually_confirmed,
+    recording_alert,
+    recording_confirmed,
+)
 from .tui_events import failure_code, plain
 
 FAILURES = {
@@ -91,11 +99,11 @@ SIGNALS = {
 
 
 def label(row):
-    if row.get("fingerprint_label") == "recording rejected manually":
-        return "Rechazada"
-    if row.get("decision_needs_review") and row.get("status") != "failed":
-        return "Revisar"
     status = row.get("status", "pending")
+    if status == "preview" and row.get("decision_needs_review"):
+        return "Revisar propuesta"
+    if status == "verified" and not recording_confirmed(row):
+        return "Comprobada"
     if status == "failed":
         code = row.get("failure_code") or failure_code(row)
         if code in FAILURES:
@@ -136,7 +144,18 @@ def details(pair, row, candidates, index, timeline, accent, advanced=True, live=
 
     line(pair[1], "bold")
     line(pair[0], accent)
-    line(label(row), "bold")
+    audit = row.get("audit") or {}
+    missing = file_missing(audit)
+    line("Sin archivo" if missing else label(row), "bold")
+    if row.get("status") in PRESENT_STATUSES or row.get("file_path"):
+        if row.get("fingerprint_label") == "recording rejected manually":
+            line("Grabación rechazada manualmente", "yellow")
+        elif recording_alert(row):
+            line("Grabación con alerta · conviene comprobar la versión", "yellow")
+        elif recording_confirmed(row):
+            line("Grabación confirmada", "green")
+        else:
+            line("Grabación sin confirmación independiente", "dim")
     if live:
         for text in live:
             line(text)
@@ -150,11 +169,10 @@ def details(pair, row, candidates, index, timeline, accent, advanced=True, live=
             line(reason_text(reason), "yellow")
     elif row.get("reason"):
         line(row["reason"], "yellow")
-    audit = row.get("audit") or {}
     reasons = row.get("review_reasons") or priority({"entry": row, "audit": audit})[1]
     field("Prioridad de revisión", row.get("review_priority"))
     if reasons:
-        line(" · ".join(reasons), "yellow")
+        line(" · ".join(reasons), "yellow" if missing or recording_alert(row) else "dim")
     if audit.get("related"):
         field("También aparece en", " · ".join(audit["related"]))
     trace = row.get("selection_trace") or {}
@@ -198,7 +216,7 @@ def details(pair, row, candidates, index, timeline, accent, advanced=True, live=
         for code, count in (trace.get("excluded") or {}).items():
             field(str(count), reason_text(code))
     match = row.get("matched_title") or row.get("source_title")
-    if match or row.get("source") or row.get("file_path"):
+    if match or row.get("source") or row.get("file_path") or row.get("status") in PRESENT_STATUSES:
         section("GRABACIÓN")
         if match:
             line(match)
@@ -208,12 +226,10 @@ def details(pair, row, candidates, index, timeline, accent, advanced=True, live=
         field("Año", row.get("year"))
         if row.get("duration_seconds"):
             field("Duración", format_duration(row["duration_seconds"]))
-        if row.get("human_verified"):
-            line("Confirmada manualmente", "green")
-        elif row.get("fingerprint_verified"):
-            line("Huella confirmada", "green")
-        elif row.get("status") != "preview":
-            field("Huella", row.get("fingerprint_label") or "Sin confirmar")
+        if manually_confirmed(row):
+            field("Revisión manual", "Confirmada")
+        if not proposal:
+            field("Huella acústica", fingerprint_message(row))
         if row.get("final_candidate_id"):
             field("ID propuesto" if proposal else "ID elegido", row["final_candidate_id"])
         if row.get("heuristic_score") is not None:

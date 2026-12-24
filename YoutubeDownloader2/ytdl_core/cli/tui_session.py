@@ -133,6 +133,7 @@ def library(args, config, songs):
     )
     if args.active_review:
         pending = prioritize(pending, config.SELECTION_RULES)
+        pending.sort(key=lambda candidate: not candidate["suspect"])
     for candidate in pending:
         if candidate["path"]:
             with suppress(OSError):

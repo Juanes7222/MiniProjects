@@ -11,6 +11,8 @@ from rich.panel import Panel
 from rich.text import Text
 
 from ..result import DownloadResult
+from ..state import PRESENT_STATUSES
+from .review_status import recording_alert, recording_confirmed
 
 
 def print_action_summary(
@@ -20,18 +22,17 @@ def print_action_summary(
     queue_stats: Mapping[str, int | str],
     retry_items: list[dict[str, Any]] | None = None,
 ) -> None:
-    successful = sum(result.status in ("downloaded", "verified") for result in results)
+    saved = [vars(result) for result in results if result.status in PRESENT_STATUSES]
     failed = sum(result.status == "failed" for result in results)
     skipped = sum(result.status == "skipped" for result in results)
-    unverified = sum(
-        result.status in ("downloaded", "verified") and not result.fingerprint_verified
-        for result in results
-    )
+    alerts = sum(recording_alert(row) for row in saved)
+    optional = sum(not recording_alert(row) and not recording_confirmed(row) for row in saved)
     lines = [
-        f"[green]{successful} completed[/green] | "
+        f"[green]{len(saved)} completed[/green] | "
         f"[yellow]{failed} failed[/yellow] | "
         f"[dim]{skipped} skipped[/dim] | "
-        f"[yellow]{unverified} unverified[/yellow] | "
+        f"[yellow]{alerts} recording alerts[/yellow] | "
+        f"[dim]{optional} without confirmation (optional)[/dim] | "
         f"[cyan]{queue_stats.get('pending', 0)} queued[/cyan]"
     ]
 
@@ -58,12 +59,12 @@ def print_action_summary(
             f"{escape(str(item.get('artist', '')))} - {escape(str(item.get('song', '')))}: {reason}"
         )
 
-    if results and not failed and not unverified:
-        lines.extend(("", "[green]Library complete. No pending actions.[/green]"))
+    if results and not failed and not alerts:
+        lines.extend(("", "[green]No download failures or recording alerts in this batch.[/green]"))
     elif not results:
         lines.extend(("", "[dim]No songs processed.[/dim]"))
 
-    border = "green" if results and not failed and not unverified else "yellow"
+    border = "green" if results and not failed and not alerts else "yellow"
     console.print(
         Panel(
             "\n".join(lines),
@@ -76,7 +77,7 @@ def print_action_summary(
         args,
         output_dir=Path(args.output),
         failed=failed,
-        unverified=unverified,
+        alerts=alerts,
     )
     if commands:
         console.print("[bold]Next steps:[/bold]")
@@ -88,7 +89,7 @@ def _suggested_commands(
     args: Any,
     output_dir: Path,
     failed: int,
-    unverified: int,
+    alerts: int,
 ) -> list[str]:
     prefix = f"ytdl --output {_quote(output_dir)}"
     profile = getattr(args, "profile", None)
@@ -105,12 +106,12 @@ def _suggested_commands(
     commands: list[str] = []
 
     if getattr(args, "verify", False):
-        if source:
+        if failed and source:
             commands.append(f"{prefix}{source} --repair")
     elif failed:
         commands.append(f"{prefix} --retry")
-    if unverified and source:
-        commands.append(f"{prefix}{source} --review")
+    if alerts and source:
+        commands.append(f"{prefix}{source} --review --review-only-suspects")
     return commands
 
 
