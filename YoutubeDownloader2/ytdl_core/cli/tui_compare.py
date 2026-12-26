@@ -3,8 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import copy
+import json
+import re
 import threading
 import time
+import uuid
+from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 
 from rich.cells import chop_cells
@@ -15,7 +21,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, DataTable, Input, Static
 
 from ..adaptive import EDITIONS, reason_text
-from ..matching import platform
+from ..matching import media_id, platform
 from ..utils import format_duration, normalize_title
 from .manual import (
     candidate_url,
@@ -27,8 +33,102 @@ from .manual import (
     stream_clip,
 )
 from .review import _play_clip, _stop_player, clip_length, clip_start_failed
+from .review_status import manually_confirmed, prior_choice
 from .tui_detail import SIGNALS
 from .tui_events import plain
+
+
+@dataclass(frozen=True)
+class ReviewDownload:
+    """The exact selection and original file snapshot at confirmation time."""
+
+    pair: tuple[str, str]
+    row: dict
+    old: dict
+    version: tuple | None
+    candidates: list[dict]
+    token: str
+    fmt: str
+    quality: str
+    origin: str
+    partial: bool
+    installed: bool = False
+
+    @staticmethod
+    def fingerprint(entry):
+        return sha256(json.dumps(entry, sort_keys=True).encode()).hexdigest()
+
+    def payload(self):
+        # Save public candidate metadata only. Rebuild source URLs from the ID
+        # and read credentials, cookies and network settings from the next session.
+        fields = (
+            "id source public_track title channel channel_id duration album year score breakdown "
+            "required_recording language_required provider dimensions verdict gates acceptance training"
+        ).split()
+        row = {k: self.row[k] for k in fields if k in self.row}
+        row["source"] = platform(self.row)
+        data = dict(
+            row=row,
+            original=self.fingerprint(self.old),
+            version=self.version,
+            fmt=self.fmt,
+            quality=self.quality,
+            origin=self.origin,
+            partial=self.partial,
+        )
+        return re.sub(
+            r'(?i)https?://[^"\s\\]+', "[enlace]", json.dumps(data, default=str, ensure_ascii=False)
+        )
+
+    @classmethod
+    def restore(cls, token, pair, payload, entry, config):
+        data = json.loads(payload)
+        row = data["row"]
+        candidate_url(row)
+        fmt, quality = data["fmt"], data["quality"]
+        if (
+            fmt not in config.SUPPORTED_FORMATS
+            or not re.fullmatch(r"[0-9]+", quality)
+            or not 1 <= int(quality) <= 8192
+            or not re.fullmatch(r"review:[0-9a-f]{64}", data["origin"])
+            or not isinstance(data["partial"], bool)
+        ):
+            raise ValueError("Los datos de la elección no son válidos.")
+        version = tuple(data["version"]) if data["version"] else None
+        installed = entry.get("review_download_id") == token
+        if installed:
+            path = Path(entry.get("file_path") or "")
+            if (
+                not path.is_file()
+                or not entry.get("human_verified")
+                or identity(row) != (platform(entry), media_id(entry))
+            ):
+                raise ValueError("La ficha cambió.")
+        elif (
+            cls.fingerprint(entry) != data["original"]
+            or file_version(Path(entry["file_path"]) if entry.get("file_path") else None) != version
+        ):
+            raise ValueError("La ficha o el archivo cambió.")
+        return cls(
+            pair,
+            row,
+            entry,
+            version,
+            [row],
+            token,
+            fmt,
+            quality,
+            data["origin"],
+            data["partial"],
+            installed,
+        )
+
+    def install(self, args, config, stop):
+        opts = copy.copy(args)
+        opts.format, opts.quality = self.fmt, self.quality
+        opts.review_download_id = self.token
+        opts.review_stop = stop
+        return install_choice(opts, config, self.pair, self.row, self.old, self.version)
 
 
 def identity(row):
@@ -186,9 +286,13 @@ class Compare(ModalScreen[dict]):
         enqueue=None,
         failure=False,
         select=False,
+        manual_choices=None,
+        background=None,
     ):
         super().__init__()
         self.args, self.config, self.pair, self.old = args, config, pair, old
+        self.manual_choices = manual_choices or {}
+        self.background = background
         self.path = Path(old["file_path"]) if old.get("file_path") else None
         self.version = file_version(self.path)
         self.rows = []
@@ -383,6 +487,13 @@ class Compare(ModalScreen[dict]):
     def message(self, text):
         self.query_one("#notice", Static).update(Text(plain(text)))
 
+    def previously_chosen(self, row):
+        if row.get("local"):
+            row = self.old
+            if manually_confirmed(row):
+                return True
+        return prior_choice(row, self.pair, self.config.SELECTION_RULES, self.manual_choices)
+
     def refresh_cards(self):
         accent = self.app.current_theme.accent or "cyan"
         for i, side in enumerate("AB"):
@@ -396,7 +507,13 @@ class Compare(ModalScreen[dict]):
                 if row
                 else "   ·   Sin candidato"
             )
-            pane.border_subtitle = "Selección" if self.chosen == i else ""
+            pane.border_subtitle = (
+                "Selección"
+                if self.chosen == i
+                else "Tu elección anterior"
+                if row and self.previously_chosen(row)
+                else ""
+            )
             self.query_one("#card" + side, Static).update(
                 card(
                     row,
@@ -674,13 +791,36 @@ class Compare(ModalScreen[dict]):
                 return
         if not local and platform(row) == "youtube":
             warning += " Se fijará este ID de YouTube para futuras búsquedas."
-        if self.enqueue:
+        if self.background and not local:
+            warning += " Se descargará en segundo plano y pasarás a la siguiente canción."
+        elif self.enqueue:
             warning += " La descarga se hará en segundo plano sin reemplazar archivos."
         if row.get("gates") or row.get("review"):
             warning += " Hay advertencias de selección. Comprueba el intérprete y la edición."
 
         def confirm(ok):
             if ok:
+                if self.background and not local:
+                    job = ReviewDownload(
+                        self.pair,
+                        dict(row),
+                        self.old,
+                        self.version,
+                        [dict(item) for item in self.rows if not item.get("local")],
+                        uuid.uuid4().hex,
+                        self.args.format,
+                        str(self.args.quality),
+                        self.background.key,
+                        self.pair in self.background.partial,
+                    )
+                    try:
+                        self.background.history.reserve_change(job, job.payload())
+                    except ValueError as exc:
+                        self.message(str(exc))
+                        return
+                    self.busy = True
+                    self.dismiss(dict(mode="En cola", rows=self.rows, download=job))
+                    return
                 if self.enqueue:
                     try:
                         if self.enqueue(row, self.rows):

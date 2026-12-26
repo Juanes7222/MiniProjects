@@ -341,7 +341,7 @@ def test_exact_choice_replaces_only_after_confirmation(tmp_path, monkeypatch):
             await p.press("r", "enter")
             for _ in range(25):
                 await p.pause(0.05)
-                if app.screen is app.home:
+                if app.screen is app.home and not app.review.downloads:
                     break
             assert app.screen is app.home, screen.query_one("#notice").content
             assert not app.pending

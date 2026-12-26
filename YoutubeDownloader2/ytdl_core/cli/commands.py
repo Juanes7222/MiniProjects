@@ -144,6 +144,7 @@ def command_help(cmd):
         print("  --sources LISTA       Fuentes separadas por comas")
         print("  --score-threshold N   Puntuación compuesta mínima")
     if cmd.name == "review":
+        print("  --review-scope partial|full    TUI · alertas y fallos o todas las canciones")
         print("  --active-review       Priorizar grabaciones dudosas")
         print("  --review-only-suspects    Mostrar solo archivos sospechosos")
     if cmd.name == "url":
@@ -212,6 +213,8 @@ def resolve_interface(parser, args):
         args.tui = interactive_terminal() and not incompatible
     if args.resume and not args.tui:
         parser.error("Reanudar requiere el panel en una terminal interactiva")
+    if args.review_scope and not args.tui:
+        parser.error("--review-scope requiere el panel en una terminal interactiva")
 
 
 def validate_command(parser: argparse.ArgumentParser, args, command):

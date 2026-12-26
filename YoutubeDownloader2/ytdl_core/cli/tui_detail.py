@@ -111,7 +111,9 @@ def label(row):
     return LABELS.get(status, status)
 
 
-def details(pair, row, candidates, index, timeline, accent, advanced=True, live=None):
+def details(
+    pair, row, candidates, index, timeline, accent, advanced=True, live=None, *, statuses=None
+):
     title = "bold " + accent
     out = Text()
 
@@ -146,12 +148,18 @@ def details(pair, row, candidates, index, timeline, accent, advanced=True, live=
     line(pair[0], accent)
     audit = row.get("audit") or {}
     missing = file_missing(audit)
-    line("Sin archivo" if missing else label(row), "bold")
+    if statuses:
+        field("Biblioteca", statuses[0])
+        field("Ejecución", statuses[1])
+    else:
+        line("Sin archivo" if missing else label(row), "bold")
     if row.get("status") in PRESENT_STATUSES or row.get("file_path"):
         if row.get("fingerprint_label") == "recording rejected manually":
             line("Grabación rechazada manualmente", "yellow")
-        elif recording_alert(row):
+        elif recording_alert(row, audit):
             line("Grabación con alerta · conviene comprobar la versión", "yellow")
+        elif manually_confirmed(row):
+            line("Ya elegiste esta grabación", "green")
         elif recording_confirmed(row):
             line("Grabación confirmada", "green")
         else:
@@ -169,7 +177,10 @@ def details(pair, row, candidates, index, timeline, accent, advanced=True, live=
             line(reason_text(reason), "yellow")
     elif row.get("reason"):
         line(row["reason"], "yellow")
-    reasons = row.get("review_reasons") or priority({"entry": row, "audit": audit})[1]
+    if manually_confirmed(row):
+        reasons = audit.get("reasons")
+    else:
+        reasons = row.get("review_reasons") or priority({"entry": row, "audit": audit})[1]
     field("Prioridad de revisión", row.get("review_priority"))
     if reasons:
         line(" · ".join(reasons), "yellow" if missing or recording_alert(row) else "dim")
@@ -252,8 +263,9 @@ def details(pair, row, candidates, index, timeline, accent, advanced=True, live=
             if abs(index - n) > 1:
                 continue
             chosen = c.get("id") and c["id"] == row.get("final_candidate_id")
+            score = f"{c['score']} pts   " if c.get("score") is not None else ""
             line(
-                f"{'▸' if n == index else ' '} {n + 1}   {c['score']} pts   {c['title'] or '—'}",
+                f"{'▸' if n == index else ' '} {n + 1}   {score}{c.get('title') or '—'}",
                 title if n == index else "",
             )
             if n == index:

@@ -26,6 +26,7 @@ from ..retry_queue import record_retry_queue
 from ..state import load_state, save_state
 from . import report_unverified
 from .dry_run import preview_search
+from .review_status import reviewed_entry
 from .review import (
     _build_candidates,
     _feedback_lock,
@@ -125,11 +126,16 @@ def run_batch(args, config, dl, events, songs, retry=False):
         events.messages.put(("done", None, None))
 
 
-def library(args, config, songs):
-    state = load_state(args.output, config.STATE_FILE)
-    records = {
-        tuple(key.split("::", 1)): row for key, row in state["downloads"].items() if "::" in key
-    }
+def library(args, config, songs, *, entries=None, history=None):
+    if entries is None:
+        entries = load_state(args.output, config.STATE_FILE)["downloads"]
+    records = {}
+    state = {"downloads": {}}
+    for key, entry in entries.items():
+        if "::" in key:
+            pair = tuple(key.split("::", 1))
+            row = reviewed_entry(entry, pair, config.SELECTION_RULES, history or {})
+            records[pair] = state["downloads"][key] = row
     pending = _build_candidates(
         state,
         args.output,
@@ -143,6 +149,8 @@ def library(args, config, songs):
         pending = prioritize(pending, config.SELECTION_RULES)
         pending.sort(key=lambda candidate: not candidate["suspect"])
     for candidate in pending:
+        # Feedback compares the snapshot to disk before changing anything.
+        candidate["entry"] = entries[candidate["key"]]
         if candidate["path"]:
             with suppress(OSError):
                 stat = candidate["path"].stat()
@@ -203,7 +211,7 @@ class ReviewUndo:
                 config.SELECTION_RULES.pop(normalized, None)
             else:
                 config.SELECTION_RULES[normalized] = self.runtime_rule
-        _regenerate_not_verified(args.output, {}, config.STATE_FILE)
+            _regenerate_not_verified(args.output, {}, config.STATE_FILE)
 
 
 def feedback(args, config, candidate, accepted):
@@ -266,6 +274,8 @@ class History:
         self.db: sqlite3.Connection | None = None
         self.error = ""
         self.batch = ""
+        self.owner = uuid.uuid4().hex
+        self.busy_changes: set[tuple[str, str]] = set()
         try:
             folder.mkdir(parents=True, exist_ok=True)
             self.db = sqlite3.connect(folder / ".ytdl-history.sqlite3", timeout=0.2)
@@ -275,6 +285,9 @@ class History:
             self.db.executescript("""
                 PRAGMA foreign_keys = ON;
                 CREATE TABLE IF NOT EXISTS preferences (name TEXT PRIMARY KEY, value TEXT);
+                CREATE TABLE IF NOT EXISTS review_downloads (
+                    token TEXT PRIMARY KEY, artist TEXT NOT NULL, song TEXT NOT NULL,
+                    payload TEXT NOT NULL, owner TEXT, pid INTEGER, UNIQUE(artist,song));
                 CREATE TABLE IF NOT EXISTS remaining (
                     batch TEXT, artist TEXT, song TEXT, pid INTEGER, fmt TEXT,
                     PRIMARY KEY(batch,artist,song));
@@ -294,12 +307,62 @@ class History:
 
     def close(self):
         if self.db:
+            with suppress(sqlite3.Error), self.db:
+                self.db.execute(
+                    "UPDATE review_downloads SET owner=NULL,pid=NULL WHERE owner=?", (self.owner,)
+                )
             if self.batch:
                 with suppress(sqlite3.Error), self.db:
                     self.db.execute("UPDATE remaining SET pid=0 WHERE batch=?", (self.batch,))
             with suppress(sqlite3.Error):
                 self.db.close()
             self.db = None
+
+    def reserve_change(self, job, payload):
+        if not self.db:
+            raise ValueError("Historial no disponible. No se pudo guardar la elección.")
+        try:
+            with self.db:
+                self.db.execute(
+                    "INSERT INTO review_downloads VALUES(?,?,?,?,?,?)",
+                    (job.token, *job.pair, payload, self.owner, os.getpid()),
+                )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("Esta canción ya tiene un cambio pendiente en otra sesión.") from exc
+        except sqlite3.Error as exc:
+            raise ValueError("No se pudo guardar la elección. Vuelve a intentarlo.") from exc
+
+    def claim_changes(self):
+        """Only one dashboard may resume each selection, even after a hard exit."""
+        import psutil
+
+        if not self.db:
+            return []
+        jobs = []
+        with self.db:
+            rows = self.db.execute(
+                "SELECT token,artist,song,payload,pid FROM review_downloads ORDER BY rowid"
+            ).fetchall()
+            for token, artist, song, payload, pid in rows:
+                if pid and psutil.pid_exists(pid):
+                    self.busy_changes.add((artist, song))
+                    continue
+                claimed = self.db.execute(
+                    "UPDATE review_downloads SET owner=?,pid=? WHERE token=? AND pid IS ?",
+                    (self.owner, os.getpid(), token, pid),
+                )
+                if claimed.rowcount:
+                    jobs.append((token, (artist, song), payload))
+                else:
+                    self.busy_changes.add((artist, song))
+        return jobs
+
+    def finish_change(self, token):
+        if self.db:
+            with self.db:
+                self.db.execute(
+                    "DELETE FROM review_downloads WHERE token=? AND owner=?", (token, self.owner)
+                )
 
     def preference(self, name, value=None):
         if self.db:
@@ -319,7 +382,7 @@ class History:
                 self.disable(error)
         return None
 
-    def begin(self, pairs, fmt, resume=None, rules=None):
+    def begin(self, pairs, fmt, resume=None, rules=None, reserved=()):
         if not self.db:
             if resume:
                 raise ValueError("Historial inaccesible")
@@ -348,6 +411,10 @@ class History:
                             if (fields := saved_recording(rules or {}, artist, song))
                         ),
                     )
+                self.db.executemany(
+                    "DELETE FROM remaining WHERE batch=? AND artist=? AND song=?",
+                    ((token, *pair) for pair in reserved),
+                )
             self.batch = token
         except sqlite3.Error as error:
             self.disable(error)
@@ -376,7 +443,7 @@ class History:
                 return (batch, pid), fmt, items
         return None
 
-    def save(self, rows):
+    def save(self, rows, *, change=None):
         if not self.db or not rows:
             return
 
@@ -397,6 +464,11 @@ class History:
         try:
             with self.db:
                 self.db.executemany("INSERT INTO attempts VALUES(NULL,?,?,?,?,?,?)", records())
+                if change:
+                    self.db.execute(
+                        "DELETE FROM review_downloads WHERE token=? AND owner=?",
+                        (change, self.owner),
+                    )
                 if self.batch:
                     self.db.executemany(
                         "DELETE FROM remaining WHERE batch=? AND artist=? AND song=?",
@@ -428,6 +500,37 @@ class History:
             except sqlite3.Error as e:
                 self.disable(e)
         return []
+
+    def manual_choices(self):
+        """Use explicit, completed choices even outside the recent activity window."""
+        choices = {}
+        if self.db:
+            try:
+                rows = self.db.execute(
+                    """SELECT artist,song,status,detail FROM attempts
+                       WHERE mode IN ('Selección','Reemplazo','Aceptación','Rechazo','Deshacer')
+                       ORDER BY id"""
+                )
+                for artist, song, status, detail in rows:
+                    if status == "failed":
+                        continue
+                    key = rule_key(artist, song)
+                    choices.pop(key, None)
+                    try:
+                        row = json.loads(detail)
+                    except (ValueError, TypeError):
+                        continue
+                    if (
+                        isinstance(row, dict)
+                        and status == "verified"
+                        and row.get("human_verified")
+                        and row.get("final_candidate_id")
+                        and row.get("source")
+                    ):
+                        choices[key] = f"{platform(row)}:{media_id(row)}"
+            except sqlite3.Error as exc:
+                self.disable(exc)
+        return choices
 
     def detail(self, index):
         if self.db:

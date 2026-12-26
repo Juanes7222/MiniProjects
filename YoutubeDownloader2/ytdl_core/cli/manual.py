@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from ..core import MusicDownloader
+from ..events import DownloaderEvents
 from ..json_io import write_json_atomic
 from ..matching import media_id, platform, rule_key
 from ..retry_queue import record_retry_queue
@@ -22,7 +23,7 @@ from ..search import search_with_variants
 from ..state import load_state, save_state
 from ..utils import file_matches_hash, sanitize_filename
 from .dry_run import preview_search
-from .review import _regenerate_not_verified, save_feedback
+from .review import _feedback_lock, _regenerate_not_verified, save_feedback
 from .tui_events import snapshot
 
 
@@ -186,10 +187,26 @@ def file_version(path):
     return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
 
 
+class _ReviewEvents(DownloaderEvents):
+    def __init__(self, stop):
+        self.stop = stop
+
+    def on_download_progress(self, *args):
+        if self.stop.is_set():
+            raise InterruptedError("Revisión pausada")
+
+    def on_download_retry(self, *args):
+        if self.stop.is_set():
+            raise InterruptedError("Revisión pausada")
+
+
 def fetch_selected(args, config, pair, row, folder, fmt, transfers=None):
+    events = transfers.events if transfers else None
+    if not transfers and (stop := getattr(args, "review_stop", None)):
+        events = _ReviewEvents(stop)
     dl = MusicDownloader(
         config=config,
-        events=transfers.events if transfers else None,
+        events=events,
         acoustid_key=args.acoustid_key,
         require_fingerprint=args.fingerprint_mode == "strict",
         force_fingerprint=args.force_fingerprint
@@ -304,11 +321,22 @@ def install_choice(args, config, pair, row, old, version):
             raise ValueError("La ficha o el archivo cambió. Actualiza con F5.")
         return state
 
+    stop = getattr(args, "review_stop", None)
+
+    def check_stop():
+        if stop is not None and stop.is_set():
+            raise InterruptedError("Cambio guardado para reanudar.")
+
+    check_stop()
     checked_state()
     if version and old.get("md5") and not file_matches_hash(target, old["md5"]):
         raise ValueError("El archivo cambió desde la última verificación.")
+    # Network, validation and backup copying must not block votes on other songs.
     with stage_choice(args, config, pair, row, target) as (result, path, entry):
-        state = checked_state()
+        check_stop()
+        checked_state()
+        if token := getattr(args, "review_download_id", None):
+            entry["review_download_id"] = token
         backup = None
         if version:
             backups = root / ".ytdl-backups"
@@ -320,41 +348,47 @@ def install_choice(args, config, pair, row, old, version):
             shutil.copy2(target, backup)
             write_json_atomic(dest / "registro.json", {key: old})
         target.parent.mkdir(parents=True, exist_ok=True)
-        state = checked_state()
-        previous = copy.deepcopy(state)
-        state["downloads"][key] = entry
-        if backup:
-            os.replace(path, target)
-        else:
-            # Exclusive creation prevents replacing an unrelated file.
-            os.link(path, target)
-        try:
-            save_state(state, root, config.STATE_FILE)
-            save_feedback(
-                config,
-                dict(
-                    artist=pair[0],
-                    song=pair[1],
-                    entry=entry,
-                    key=key,
-                    pin_youtube=platform(row) == "youtube",
-                ),
-                True,
-            )
-        except Exception:
+        with _feedback_lock:
+            check_stop()
+            state = checked_state()
+            previous = state["downloads"].get(key)
+            state["downloads"][key] = entry
             if backup:
-                os.replace(backup, target)
+                os.replace(path, target)
             else:
-                target.unlink()
-            save_state(previous, root, config.STATE_FILE)
-            raise
-        result.file_path = target
-        warnings = []
-        try:
-            _regenerate_not_verified(root, {}, config.STATE_FILE)
-            stats = record_retry_queue(root, [result])
-            if stats.get("warning"):
-                warnings.append(stats["warning"])
-        except (ValueError, OSError) as exc:
-            warnings.append(str(exc))
-        return entry, backup, warnings
+                # Exclusive creation prevents replacing an unrelated file.
+                os.link(path, target)
+            try:
+                save_state(state, root, config.STATE_FILE)
+                save_feedback(
+                    config,
+                    dict(
+                        artist=pair[0],
+                        song=pair[1],
+                        entry=entry,
+                        key=key,
+                        pin_youtube=platform(row) == "youtube",
+                    ),
+                    True,
+                )
+            except Exception:
+                if backup:
+                    os.replace(backup, target)
+                else:
+                    target.unlink()
+                if previous is None:
+                    del state["downloads"][key]
+                else:
+                    state["downloads"][key] = previous
+                save_state(state, root, config.STATE_FILE)
+                raise
+            result.file_path = target
+            warnings = []
+            try:
+                _regenerate_not_verified(root, {}, config.STATE_FILE)
+                stats = record_retry_queue(root, [result])
+                if stats.get("warning"):
+                    warnings.append(stats["warning"])
+            except (ValueError, OSError) as exc:
+                warnings.append(str(exc))
+            return entry, backup, warnings

@@ -16,11 +16,33 @@ heurística y los motores locales Decider o Kev. Configura el formato, la tasa
 de audio o altura de video y el número de trabajadores. El botón de inicio indica la operación que vas a ejecutar.
 **Explorar** abre un selector de archivos o carpetas. Arriba aparecen las cinco
 listas recientes. **Retroceso** sube al directorio padre. En el selector de
-carpetas, **Ctrl+Intro** elige la carpeta abierta. El formulario cuenta
-canciones y artistas y solo valida los campos aplicables a la operación.
+carpetas, **Ctrl+Intro** elige la carpeta abierta. El formulario muestra
+el tamaño de la lista y solo valida los campos aplicables a la operación.
 **Ctrl+Intro** ejecuta la operación seleccionada.
 La pantalla inicia en revisión para evitar descargas accidentales. También
 puedes saltar el formulario con los comandos que aparecen más abajo.
+
+### Preparar una descarga
+
+En **Descargar**, la vista previa indica cuántas canciones tiene la lista,
+cuántas fallaron antes en la biblioteca elegida y cuántas entrarán en el lote.
+**Ya guardadas** viene configurado para omitir los archivos existentes
+(`--skip-existing`). Estos archivos entran en el lote para comprobarlos.
+Si quieres volver a procesarlos, cambia esa opción al iniciar la sesión.
+
+| Fallos previos | Qué entra en el lote |
+| --- | --- |
+| Reintentar (predeterminado) | Toda la lista, incluidas las fallidas |
+| Omitir | Las canciones de la lista que no tienen un fallo pendiente |
+| Solo fallidas de esta lista | Únicamente las fallidas incluidas en el JSON |
+| Reintentar según motivo | Las canciones sin fallo pendiente y las fallidas por los motivos que marques |
+
+En **Motivos**, usa las flechas para moverte, **Espacio** para marcar o
+desmarcar cada motivo, **Intro** para aplicar y **Esc** para cancelar.
+Para añadir canciones sin repetir fallos anteriores, deja **Ya guardadas**
+en **Omitir archivos válidos** y elige **Omitir** en **Fallos previos**.
+Las fallidas excluidas conservan sus intentos y quedan fuera de la reanudación.
+La operación independiente de reintentos utiliza toda la cola de la biblioteca.
 
 Con Decider o Kev, antes de abrir el panel verás el nombre del motor, la
 etapa de inicio y el tiempo transcurrido. La primera carga puede tardar
@@ -44,6 +66,8 @@ lugar, añade `--output "ruta"` en cada ejecución.
 | Ver un ejemplo y las opciones de descarga | `ytdl download --help` |
 | Ver las opciones agrupadas y la versión | `ytdl --help` y `ytdl --version` |
 | Revisar toda la biblioteca | `ytdl review` |
+| Revisar alertas y fallos de una lista | `ytdl review song.json --review-scope partial` |
+| Revisar toda la lista, incluidas las verificadas | `ytdl review song.json --review-scope full` |
 | Priorizar conflictos de una lista | `ytdl review song.json --active-review` |
 | Buscar sin descargar audio ni iniciar modelos | `ytdl search song.json` |
 | Verificar archivos y generar informes | `ytdl verify song.json --report json --report csv` |
@@ -307,24 +331,75 @@ Consulta la [comparación con 49 grabaciones](prueba-403/adaptativa/README.md).
    puede ajustar con `--review-clip-seconds`.
 4. Pulsa `A` para aceptar o `X` para rechazar. **Intro** confirma y **Esc**
    cancela. La corrección se aplica a la grabación local y se guarda en
-   las reglas de selección. Un rechazo conserva el archivo y la ficha pendiente.
-   Las filas sin archivo se pueden inspeccionar. Las correcciones se habilitan
-   cuando existe un archivo y el lote ha terminado, fuera de la simulación.
+   las reglas de selección. Un rechazo conserva el archivo y registra la decisión.
+   En una fila sin archivo, **C** permite elegir una grabación. Las correcciones
+   se habilitan al terminar el lote, fuera de la simulación y la verificación.
 
 ### Revisión continua
 
-En **2 Revisar** filtra las alertas, las comprobaciones opcionales o las
-aplazadas. **Motivo** abre el listado de motivos con recuentos. Al guardar
-una decisión se avanza a la siguiente ficha sin revisar. La barra cuenta las
-grabaciones revisadas durante esta sesión. Una rechazada puede seguir en la lista.
-**S** aplaza o retoma una ficha durante la sesión.
+En la pantalla de inicio elige **Revisar biblioteca** y, si quieres,
+una lista JSON. Si dejas la lista en blanco se usa toda la biblioteca.
+Puedes cambiar el alcance con **B** en **2 Revisar**.
+
+| Alcance | Canciones incluidas |
+| --- | --- |
+| **Parcial** | Grabaciones con alertas, archivos ausentes y descargas fallidas, incluidas las que solo figuran en la cola de reintentos |
+| **Completa** | Todas las anteriores, las ya verificadas o elegidas por ti, las demás descargas y los títulos de la lista que aún no tienen registro |
+
+El formulario y la pestaña de revisión después de una descarga empiezan en
+**Parcial**. El comando `ytdl review` abre **Completa** en el panel. Para
+limitarlo usa `--review-scope partial` o `--review-only-suspects`.
+
+La ficha muestra el motivo, el título publicado y la fuente cuando se conocen.
+**Intro** amplía el detalle. Pulsa **C** para comparar, buscar otra versión
+o elegir una grabación para una descarga fallida. **Esc** vuelve a la canción
+sin cambiarla. Una elección confirmada avanza a la siguiente ficha.
+
+Al elegir otra versión, puedes seguir revisando mientras se descarga en
+segundo plano. Los cambios se procesan de uno en uno, en el orden en que
+los confirmaste. Cada canción cuenta como revisada cuando se verifica y
+guarda la nueva versión.
+
+- **J** muestra la descarga activa, las que esperan y los cambios fallidos.
+  Vuelve a pulsar **J** para recuperar tu filtro y posición.
+- Si falla un cambio, se conserva el archivo anterior y la canción vuelve
+  a la lista. Pulsa **C** para volver a elegir una versión.
+- **Q** y luego **P** guarda la cola y cierra el panel. Con **Q** e **Intro**
+  puedes esperar a que terminen y cerrar. Si alguna falla durante la espera,
+  el panel sigue abierto. **Esc** vuelve a la revisión.
+
+Cada confirmación se guarda en `.ytdl-history.sqlite3` antes de pasar a la
+siguiente canción. Aunque se interrumpa el programa, al abrir la misma
+carpeta de salida en **Revisión** se recuperan las versiones pendientes,
+incluso si eliges otra lista. Se mantienen el orden, el formato y la calidad.
+Una transferencia interrumpida vuelve a empezar desde el principio.
+
+Si abres **Descargas**, el lote reserva esas canciones para la revisión y
+reanuda los cambios al terminar las demás descargas. **Simulación** y
+**Verificación** dejan la cola en espera. Si cambió el archivo original o su
+ficha, el panel conserva el archivo y muestra el conflicto en **J**.
+
+Para organizar la revisión puedes usar estos atajos.
+
+- **N** marca la ficha como vista sin aprobar ni rechazar la grabación.
+- **S** aplaza una ficha y la mueve al final de la cola. En una ficha aplazada
+  o revisada, **S** la devuelve a la cola para retomarla.
+- **E** muestra las fallidas y **D** muestra las revisadas. **F** cambia el
+  filtro. **Motivo** agrupa los casos que quedan por resolver.
+- **Ctrl+R** pide confirmación para reiniciar el avance del grupo seleccionado.
+  Conserva archivos, historial y decisiones de selección.
+
+La biblioteca guarda el avance por lista en `.ytdl-history.sqlite3`. Ambos
+alcances comparten las marcas. Al volver a abrir la lista se recuperan la
+posición disponible y los aplazamientos. Si cambia el archivo, la grabación
+o el resultado registrado, la ficha vuelve a la cola cuando corresponda.
 
 **V** activa la revisión rápida. En este modo **A** y **X** guardan sin
-confirmación. **U** deshace la última aceptación o rechazo de esta sesión si
+confirmación. **U** deshace la última marca de vista, aceptación o rechazo de esta sesión si
 la ficha, el archivo y las reglas siguen intactos. El historial registra la
 rectificación. Los reemplazos de archivos mantienen su propia confirmación y
-copia de seguridad. **O** activa la escucha automática al avanzar. Ambos modos
-empiezan desactivados.
+copia de seguridad. **O** activa la escucha automática al avanzar o al moverte
+con las flechas. Solo reproduce archivos locales. Ambos modos empiezan desactivados.
 
 ## Comparar y corregir una grabación
 
@@ -390,17 +465,21 @@ Usa **←** y **→** para cambiar de botón antes de pulsar **Intro**.
 | --- | --- |
 | `1` a `6` | Descargas, Revisar grabaciones, Biblioteca, Historial, Ajustes y Solicitudes pendientes |
 | `V`, `O` | Activar o desactivar la revisión rápida y la escucha automática |
+| `B`, `D` | Cambiar de alcance en revisión o consultar las fichas revisadas |
+| `J` | Ver descargas y errores de la revisión o volver a la ficha anterior |
+| `N`, `Ctrl+R` | Marcar vista sin aprobar o reiniciar el avance |
 | `S`, `U` | Aplazar o retomar una grabación y deshacer la última decisión |
 | `G` | Alternar el registro de actividad en la vista avanzada |
 | `C` | Abrir la comparación A/B de la canción seleccionada |
-| `E` | Alternar entre fallidas y todas las descargas |
+| `E` | Ver las fallidas en Descargas o Revisión |
 | `/`, Intro, Esc | Buscar, volver a la tabla y limpiar el filtro |
 | `W` | Alternar en curso, esperas, fallidas y todas |
-| `F` | Alternar todas, en curso, con alertas, fallidas, completadas y esperas |
+| `F` | Alternar todas, en curso, con alertas, fallidas, completadas, esperas y omitidas |
 | `P` | Pausar o reanudar la entrada de canciones. Las que ya empezaron continúan |
 | `R` | Durante el lote, elegir una grabación fallida. Al finalizar, reintentar la búsqueda automática |
 | `A` | En una fallida, seleccionar el candidato visible. En Revisión, aceptar el archivo local |
 | `Q` | Salir. Si el lote sigue activo se pide confirmación y se espera a las canciones en curso |
+| `Q` y luego `P` | Cerrar con cambios de revisión pendientes y reanudarlos al volver |
 | `F5` | Recargar el estado y el historial al terminar el lote |
 | Intro, Esc | Ampliar el inspector y volver a la tabla |
 | `Z`, `<`, `>` | Ampliar la tabla o cambiar el ancho del inspector |
@@ -420,12 +499,28 @@ corresponden a la primera GPU NVIDIA cuando NVML está disponible.
 
 ## Datos y límites
 
-En **Descargas**, **Guardadas** cuenta los archivos completados del lote.
+En **Descargas**, **Biblioteca** muestra el estado guardado de cada canción
+y **Ejecución** muestra el avance o resultado del lote actual. Por ejemplo,
+una canción puede mostrar **Descargada ⚠** y **Omitida** a la vez.
+**Guardadas** cuenta los archivos completados del lote.
+
+**Tu elección** indica que ya seleccionaste o aceptaste esa grabación.
+El panel consulta el registro de la canción, las reglas y el historial local.
+Para recuperar una elección anterior exige que coincidan artista, canción,
+plataforma e ID de la grabación. La comparación A/B también la señala como
+**Tu elección anterior**. Una duda automática anterior deja de pedir revisión,
+incluso con `--skip-existing`. Los conflictos actuales, como un ID distinto,
+un rechazo o un archivo duplicado, se siguen mostrando en el detalle.
+
 **Descargada ⚠** indica que el archivo se guardó y que hay una señal sobre la
 grabación que conviene comprobar. El inspector muestra la señal y el estado
 de la huella acústica. Una huella desactivada o sin coincidencia queda como
 información, salvo que haya otra señal de selección o de auditoría.
-**Fallida** identifica un intento que no terminó y tiene su propio filtro.
+El filtro **Fallidas** muestra los fallos de esta ejecución. **Omitidas**
+incluye tanto los archivos existentes como las fallidas excluidas al inicio.
+El progreso indica cuántas quedaron fuera del lote. Para localizar una
+fallida anterior omitida, busca `fallida` o el motivo con **/** y pulsa
+**Intro** para consultar el detalle.
 
 En **Revisión** se muestran primero las alertas. Los archivos **sin
 confirmar** se ofrecen para comprobación opcional. **Sin archivo** indica

@@ -195,7 +195,8 @@ def reject_recording(config, cand):
     save_feedback(config, cand, False)
 
 
-_feedback_lock = threading.Lock()
+# Publishing a staged replacement also saves feedback under the same lock.
+_feedback_lock = threading.RLock()
 
 
 def save_feedback(config, cand, accepted):

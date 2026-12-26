@@ -7,14 +7,17 @@ from pathlib import Path
 
 from rich.text import Text
 from textual.app import App, ComposeResult
-from textual.containers import Horizontal, VerticalScroll
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Button, Input, Select, Static, OptionList
+from textual.widgets import Button, Input, Select, Static, OptionList, SelectionList
 
 from ..config import Config
 from ..json_io import write_json_atomic
 from .arg_parser import parse_args
 from .inputs import pending_session, songs_from_json
+from .tui_batch import POLICIES, DownloadPlan
+from .tui_detail import FAILURES
 
 MODES = [
     ("Revisar biblioteca", "review"),
@@ -109,6 +112,58 @@ class Browser(ModalScreen[Path | None]):
             self.dismiss(path)
 
 
+class FailureReasons(ModalScreen[set[str] | None]):
+    BINDINGS = [
+        ("escape", "cancel", "Cancelar"),
+        Binding("enter", "apply", "Aplicar", priority=True),
+    ]
+    DEFAULT_CSS = """
+    FailureReasons {align:center middle; background:#0b121c 80%;}
+    FailureReasons > Vertical {width:62; max-width:96%; height:auto; max-height:95%;
+        padding:1 2; background:#101d2b; border:round #54e0c1;}
+    FailureReasons SelectionList {height:auto; max-height:60vh;}
+    FailureReasons Horizontal {height:3;}
+    """
+
+    def __init__(self, counts, selected):
+        super().__init__()
+        self.counts = counts
+        self.checked = selected
+
+    def compose(self):
+        with Vertical():
+            yield Static("Reintentar fallidas · Espacio marca cada motivo")
+            yield SelectionList(
+                *[
+                    (
+                        f"{FAILURES.get(code, ('Otros fallos',))[0]} ({count})",
+                        code,
+                        code in self.checked,
+                    )
+                    for code, count in self.counts.most_common()
+                ]
+            )
+            with Horizontal():
+                yield Button("Cancelar · Esc", id="cancel")
+                yield Button("Aplicar · Intro", id="apply", variant="success")
+
+    def action_apply(self):
+        if self.focused and self.focused.id == "cancel":
+            self.action_cancel()
+            return
+        self.dismiss(set(self.query_one(SelectionList).selected))
+
+    def action_cancel(self):
+        self.dismiss(None)
+
+    def on_button_pressed(self, event):
+        event.stop()
+        if event.button.id == "apply":
+            self.action_apply()
+        else:
+            self.action_cancel()
+
+
 class Launcher(App):
     TITLE = "YTDL"
     BINDINGS = [("escape", "quit", "Salir"), ("ctrl+enter", "start", "Abrir")]
@@ -118,6 +173,13 @@ class Launcher(App):
            padding:0 2; border:round #54e0c1; border-title-color:#54e0c1;}
     #form > Horizontal {height:3;}
     #form > Horizontal > Static {width:17; padding-top:1; color:#b8cde0;}
+    #form.compact > Horizontal {height:2;}
+    #form.compact > Horizontal > Static {padding-top:0;}
+    #form.compact Input, #form.compact SelectCurrent, #form.compact Button {
+        height:1; border:none;
+    }
+    #form.compact Select {height:1;}
+    #reasons {width:17;}
     Input, Select {width:1fr;}
     Button {width:1fr;}
     #browse-file, #browse-folder {width:14; min-width:10;}
@@ -136,6 +198,9 @@ class Launcher(App):
         self.fields = {}
         self.recent = []
         self.preview_timer = None
+        self.plan = None
+        self.plan_key = None
+        self.reasons: set[str] = set()
         try:
             data = json.loads(self.prefs.read_text(encoding="utf8"))
             if isinstance(data, dict):
@@ -164,6 +229,34 @@ class Launcher(App):
                     )
                     yield Button("Explorar", id="browse-" + key)
             yield Static(id="preview")
+            with Horizontal(id="review-options"):
+                yield Static("Revisión")
+                yield Select(
+                    [
+                        ("Parcial · Alertas y fallos", "partial"),
+                        ("Completa · Todas las canciones", "full"),
+                    ],
+                    value="partial",
+                    allow_blank=False,
+                    id="review-scope",
+                )
+            with Horizontal(id="existing-options"):
+                yield Static("Ya guardadas")
+                yield Select(
+                    [("Omitir archivos válidos", "skip"), ("Volver a procesar", "process")],
+                    value="skip",
+                    allow_blank=False,
+                    id="existing",
+                )
+            with Horizontal(id="failure-options"):
+                yield Static("Fallos previos")
+                yield Select(
+                    [(name, key) for key, name in POLICIES.items()],
+                    value="retry",
+                    allow_blank=False,
+                    id="failure-policy",
+                )
+                yield Button("Motivos", id="reasons")
             with Horizontal():
                 yield Static("Motor")
                 yield Select(
@@ -201,15 +294,21 @@ class Launcher(App):
 
     def on_mount(self):
         self.query_one("#form").border_title = " YTDL   /   Nueva sesión "
+        self.query_one("#form").set_class(self.size.height < 30, "compact")
         self.refresh_mode()
         self.query_one("#mode").focus()
 
+    def on_resize(self, event):
+        self.query_one("#form").set_class(event.size.height < 30, "compact")
+
     def on_select_changed(self, event):
-        if event.select.id in ("mode", "format"):
+        if event.select.id in ("mode", "format", "failure-policy", "existing", "review-scope"):
             self.refresh_mode()
 
     def on_input_changed(self, event):
-        if event.input.id == "file":
+        if event.input.id in ("file", "folder"):
+            self.plan_key = None
+            self.reasons.clear()
             if self.preview_timer:
                 self.preview_timer.stop()
             self.preview_timer = self.set_timer(0.25, self.preview)
@@ -221,18 +320,41 @@ class Launcher(App):
         mode = self.query_one("#mode", Select).value
         if mode in ("resume", "retry"):
             return
+        policy = self.query_one("#failure-policy", Select).value
+        button = self.query_one("#reasons", Button)
+        button.display = mode == "download" and policy == "reasons"
+        button.disabled = True
         message = "Toda la biblioteca" if mode == "review" else "Selecciona una lista JSON"
         if value:
             try:
-                songs = songs_from_json(Path(value).expanduser())
-                message = f"{sum(map(len, songs.values()))} canciones · {len(songs)} artistas"
+                file = Path(value).expanduser()
+                if mode == "download":
+                    output = Path(self.query_one("#folder", Input).value.strip()).expanduser()
+                    if self.plan_key != (file, output):
+                        self.plan = DownloadPlan.preview(songs_from_json(file), output, self.config)
+                        self.plan_key = (file, output)
+                    counts = self.plan.counts()
+                    button.disabled = not counts
+                    button.label = f"Motivos ({len(self.reasons)})"
+                    work = self.plan.select(policy, self.reasons)
+                    message = (
+                        f"{len(self.plan.pairs)} canciones · {sum(counts.values())} fallidas previas"
+                        f" · {sum(map(len, work.values()))} en lote"
+                    )
+                else:
+                    songs = songs_from_json(file)
+                    message = f"{sum(map(len, songs.values()))} canciones · {len(songs)} artistas"
             except (OSError, ValueError, RuntimeError):
+                self.plan = self.plan_key = None
                 message = "No se pudo leer la lista JSON"
         self.query_one("#preview", Static).update(message)
 
     def refresh_mode(self):
         mode = self.query_one("#mode", Select).value
         download = mode in ("download", "resume", "retry")
+        self.query_one("#existing-options").display = mode == "download"
+        self.query_one("#failure-options").display = mode == "download"
+        self.query_one("#review-options").display = mode == "review"
         file = self.query_one("#file", Input)
         file.parent.display = mode not in ("resume", "retry")
         file.placeholder = (
@@ -261,17 +383,33 @@ class Launcher(App):
         self.preview()
         self.query_one("#info").remove_class("error")
         notes = {
-            "review": "Revisa archivos locales sin iniciar búsquedas. Deja la lista vacía para ver todos.",
+            "review": (
+                "Revisa alertas, archivos ausentes y descargas fallidas. B cambia el alcance."
+                if self.query_one("#review-scope", Select).value == "partial"
+                else "Incluye las ya verificadas y las que elegiste. El avance se guarda por lista."
+            ),
             "dry-run": "Consulta fuentes y compara candidatos sin descargar archivos.",
             "verify": "Comprueba los archivos en el disco y actualiza su estado.",
             "resume": "Último lote interrumpido de esta carpeta. Se recuperan la cola y el formato. Elige el motor de nuevo.",
             "retry": "Usa la cola de reintentos de esta biblioteca.",
-            "download": "Se iniciará la descarga omitiendo archivos existentes registrados.",
         }
+        if mode == "download":
+            policy = self.query_one("#failure-policy", Select).value
+            self.query_one("#existing-options").display = policy != "only"
+            notes["download"] = {
+                "retry": "Se comprobará la lista completa y se reintentarán los fallos.",
+                "skip": "Se omiten las fallidas anteriores sin borrar sus intentos.",
+                "only": "Solo se procesarán las fallidas de la lista JSON elegida.",
+                "reasons": "Elige motivos. Las demás canciones de la lista se procesan como siempre.",
+            }[policy]
+            if self.query_one("#existing", Select).value == "process" and policy != "only":
+                notes["download"] += " Se volverán a procesar los archivos existentes."
         self.query_one("#info", Static).update(notes.get(mode, ""))
 
     def on_button_pressed(self, event):
-        if event.button.id in ("browse-file", "browse-folder"):
+        if event.button.id == "reasons":
+            self.choose_reasons()
+        elif event.button.id in ("browse-file", "browse-folder"):
             key = event.button.id.removeprefix("browse-")
             field = self.query_one("#" + key, Input)
 
@@ -290,6 +428,17 @@ class Launcher(App):
         else:
             self.action_start()
 
+    def choose_reasons(self):
+        self.preview()
+        if self.plan and self.plan.counts():
+
+            def chosen(result):
+                if result is not None:
+                    self.reasons = result
+                    self.refresh_mode()
+
+            self.push_screen(FailureReasons(self.plan.counts(), self.reasons), chosen)
+
     def on_input_submitted(self):
         if self.query_one("#mode", Select).value == "review":
             self.action_start()
@@ -297,9 +446,10 @@ class Launcher(App):
             self.query_one("#start").focus()
 
     def action_start(self):
-        if isinstance(self.screen, Browser):
+        if isinstance(self.screen, (Browser, FailureReasons)):
             return
         mode = self.query_one("#mode", Select).value
+        policy = self.query_one("#failure-policy", Select).value
         engine = self.query_one("#engine", Select).value
         fields = {
             k: self.query_one("#" + k, Input).value.strip()
@@ -349,17 +499,40 @@ class Launcher(App):
                 file = Path(fields["file"]).expanduser()
                 if not file.is_file():
                     raise ValueError("Selecciona un archivo JSON existente.")
-                songs_from_json(file)
+                songs = songs_from_json(file)
+                if mode == "download":
+                    self.plan = DownloadPlan.preview(songs, output, self.config)
+                    self.plan_key = (file, output)
+                    self.preview()
+                    counts = self.plan.counts()
+                    if policy in ("only", "reasons") and not counts:
+                        raise ValueError("No hay fallos anteriores en esta lista y carpeta.")
+                    if policy == "reasons" and not self.reasons.intersection(counts):
+                        raise ValueError("Elige al menos un motivo de fallo para reintentar.")
+                    if not self.plan.select(policy, self.reasons):
+                        raise ValueError(
+                            "Ninguna canción coincide. Cambia la opción de fallos previos."
+                        )
                 opts += ["--file=" + str(file)]
             if mode in ("review", "verify", "dry-run"):
                 opts.append("--" + str(mode))
+                if mode == "review":
+                    opts += ["--review-scope", str(self.query_one("#review-scope", Select).value)]
             else:
-                opts.append("--skip-existing")
+                if (
+                    mode != "download"
+                    or policy == "only"
+                    or self.query_one("#existing", Select).value == "skip"
+                ):
+                    opts.append("--skip-existing")
                 if engine != "heuristic":
                     opts.append("--" + str(engine))
             opts += ["--format", fmt]
             args = parse_args(opts)
             args.resume_session = resume
+            if mode == "download":
+                args.failure_policy = policy
+                args.retry_reasons = frozenset(self.reasons)
         except (ValueError, OSError, RuntimeError) as exc:
             self.query_one("#info").add_class("error")
             self.query_one("#info", Static).update(Text(str(exc)))

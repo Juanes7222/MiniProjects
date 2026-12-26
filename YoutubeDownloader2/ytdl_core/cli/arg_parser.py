@@ -812,6 +812,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     operations.add_argument(
+        "--review-scope", choices=("partial", "full"),
+        help="TUI manual review: alerts and failures (partial) or all requests (full)",
+    )
+    operations.add_argument(
         "--active-review",
         action="store_true",
         help="Prioritize uncertain and diverse recordings in --review",
@@ -932,6 +936,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         p.error("--min-duration must be zero or greater")
     if args.active_review and not args.review:
         p.error("--active-review requires --review")
+    if args.review_scope and not args.review:
+        p.error("--review-scope requires --review")
+    if args.review_scope == "full" and args.review_only_suspects:
+        p.error("--review-scope full cannot be combined with --review-only-suspects")
     if (args.audio_python or args.audio_language) and not args.audio_models:
         p.error("--audio-python and --audio-language require --audio-models")
     if args.audio_language and not (

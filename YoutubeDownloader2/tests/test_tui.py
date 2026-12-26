@@ -157,8 +157,8 @@ def test_download_status_is_independent_of_recording_alerts(tmp_path):
             summary = app.home.query_one("#summary").content.plain
             assert "2 guardadas" in summary and "1 fallo" in summary and "1 con alertas" in summary
             assert app.cell(plain_pair, "state").plain == "Descargada"
-            alert_cell = app.cell(alert_pair, "state").plain
-            assert "Descargada" in alert_cell and "⚠" in alert_cell
+            assert app.cell(alert_pair, "state").plain == "Descargada"
+            assert app.cell(alert_pair, "library").plain == "Descargada ⚠"
             app.filter_index = 2
             assert [pair for pair in app.queue if app.visible(pair)] == [alert_pair]
             app.filter_index = 3
